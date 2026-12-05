@@ -22,6 +22,7 @@ def connect() -> League:
     )
 
 
+# Might be deleted if we don't need it, but it's a useful example of how to build a DataFrame
 def rostered_players_df(league: League) -> pd.DataFrame:
     """Every currently-rostered player's season points, for the current year."""
     return pd.DataFrame(
@@ -43,7 +44,7 @@ def rostered_players_df(league: League) -> pd.DataFrame:
         ]
     )
 
-
+# Might be deleted
 def draft_value_df(league: League) -> pd.DataFrame:
     """Draft picks enriched with each player's end-of-season totals.
 
