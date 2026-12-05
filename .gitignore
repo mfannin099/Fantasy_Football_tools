@@ -23,6 +23,9 @@ ENV/
 .pytest_cache/
 .ruff_cache/
 
+# Exploratory output
+Scratch/*.png
+
 # Editor/OS
 .vscode/
 .idea/

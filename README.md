@@ -3,10 +3,10 @@ Tools to help me dominate in fantasy football, for next season Full PPR - Redraf
 
 ## Setup
 
+Dependencies are managed with [uv](https://docs.astral.sh/uv/).
+
 ```bash
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+uv sync
 ```
 
 Copy `.env.example` to `.env` and fill in your own values:
@@ -22,8 +22,26 @@ get the cookie values from a logged-in browser session.
 ## Usage
 
 ```bash
-python espn_connect.py
+uv run Scratch/espn_connect.py
 ```
 
-This connects to your league and prints each team's name and record, to
-confirm the credentials work.
+This connects to your league and prints basic league info, to confirm the
+credentials work.
+
+## Scratch
+
+`Scratch/` is exploratory work against the `espn_api` package, whose own
+docs are thin - these scripts are for poking at what data is actually
+available.
+
+- `espn_session.py` - shared `connect()` helper used by the other scripts.
+- `espn_connect.py` - sanity check: connects and prints basic league info.
+- `explore_dataframe.py` - pulls team standings and rostered players into
+  pandas DataFrames.
+- `explore_visualize.py` - charts points for/against and weekly scores,
+  saved as PNGs in this folder (gitignored).
+
+```bash
+uv run Scratch/explore_dataframe.py
+uv run Scratch/explore_visualize.py
+```

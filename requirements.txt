@@ -1,2 +1,0 @@
-espn-api
-python-dotenv
