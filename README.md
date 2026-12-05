@@ -22,26 +22,17 @@ get the cookie values from a logged-in browser session.
 ## Usage
 
 ```bash
-uv run Scratch/espn_connect.py
+uv run Scratch/exploration_of_api.py
 ```
 
-This connects to your league and prints basic league info, to confirm the
-credentials work.
+This connects to your league and pulls two things into pandas DataFrames:
+rostered players' season points, and draft history (round/pick/team/bid)
+enriched with each drafted player's season totals. It's the groundwork for
+a model that predicts who's worth drafting next year - draft capital spent
+vs. points actually scored.
 
 ## Scratch
 
-`Scratch/` is exploratory work against the `espn_api` package, whose own
-docs are thin - these scripts are for poking at what data is actually
-available.
-
-- `espn_session.py` - shared `connect()` helper used by the other scripts.
-- `espn_connect.py` - sanity check: connects and prints basic league info.
-- `explore_dataframe.py` - pulls team standings and rostered players into
-  pandas DataFrames.
-- `explore_visualize.py` - charts points for/against and weekly scores,
-  saved as PNGs in this folder (gitignored).
-
-```bash
-uv run Scratch/explore_dataframe.py
-uv run Scratch/explore_visualize.py
-```
+`Scratch/exploration_of_api.py` is exploratory work against the `espn_api`
+package, whose own docs are thin - it's for poking at what data is
+actually available before building anything on top of it.
