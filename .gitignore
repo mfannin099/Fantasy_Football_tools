@@ -24,7 +24,7 @@ ENV/
 .ruff_cache/
 
 # Exploratory output
-Scratch/*.png
+scratch/*.png
 
 # Editor/OS
 .vscode/
@@ -34,4 +34,4 @@ Scratch/*.png
 # Jupyter
 .ipynb_checkpoints/
 
-Scratch/output/
+scratch/output/

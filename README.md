@@ -22,7 +22,7 @@ get the cookie values from a logged-in browser session.
 ## Usage
 
 ```bash
-uv run Scratch/exploration_of_api.py
+uv run scratch/exploration_of_api.py
 ```
 
 This connects to your league and pulls two things into pandas DataFrames:
@@ -33,6 +33,6 @@ vs. points actually scored.
 
 ## Scratch
 
-`Scratch/exploration_of_api.py` is exploratory work against the `espn_api`
+`scratch/exploration_of_api.py` is exploratory work against the `espn_api`
 package, whose own docs are thin - it's for poking at what data is
 actually available before building anything on top of it.

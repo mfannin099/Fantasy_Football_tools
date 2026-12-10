@@ -8,10 +8,10 @@ hard-coded, so next season gets picked up automatically.
 Team names change year to year, so each pick also carries the owner's name -
 that's the stable key for comparing one manager's drafts across seasons.
 
-Output: one combined DataFrame, saved to Scratch/output/draft_history.csv.
+Output: one combined DataFrame, saved to scratch/output/draft_history.csv.
 
-    uv run Scratch/draft_history.py            # all seasons
-    uv run Scratch/draft_history.py 2024 2025  # just these seasons
+    uv run scratch/draft_history.py            # all seasons
+    uv run scratch/draft_history.py 2024 2025  # just these seasons
 """
 
 import sys
