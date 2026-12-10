@@ -33,3 +33,5 @@ Scratch/*.png
 
 # Jupyter
 .ipynb_checkpoints/
+
+Scratch/output/

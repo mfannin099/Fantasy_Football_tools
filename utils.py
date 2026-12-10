@@ -12,11 +12,16 @@ from dotenv import load_dotenv
 from espn_api.football import League
 
 
-def connect() -> League:
+def connect(year: int | None = None) -> League:
+    """Connect to the league for `year`, defaulting to ESPN_SEASON_YEAR.
+
+    Each ESPN season is a separate League object, so past seasons
+    (draft, rosters, standings) need their own connection.
+    """
     load_dotenv()
     return League(
         league_id=int(os.environ["ESPN_LEAGUE_ID"]),
-        year=int(os.environ["ESPN_SEASON_YEAR"]),
+        year=year or int(os.environ["ESPN_SEASON_YEAR"]),
         espn_s2=os.environ["ESPN_S2"],
         swid=os.environ["ESPN_SWID"],
     )
