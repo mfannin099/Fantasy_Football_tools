@@ -10,8 +10,8 @@ the most season points. Each slot is solved on its own, so the same player can
 show up in several columns of the board.
 
 Two limits to keep in mind:
-  - Points are whole-season totals. Weekly lineup choices, byes and waiver
-    pickups aren't modeled.
+  - Points are totals for our fantasy season. Weekly lineup choices, byes and
+    waiver pickups aren't modeled.
   - This is hindsight, so it's a ceiling, not a plan. What repeats from year
     to year (see draft_strategy.py) is the useful part.
 
@@ -155,14 +155,17 @@ def main(requested_years: list[int]) -> None:
         sys.exit("No saved data yet - run `uv run scratch/draft_history.py` first.")
     history = pd.read_csv(CSV_PATH)
     all_players = pd.read_csv(PLAYERS_PATH)
-    years = requested_years or sorted(history["season"].unique())
+    saved_years = sorted(int(year) for year in history["season"].unique())
+    years = requested_years or saved_years
+    # Check before opening the workbook, so a typo can't overwrite a good one.
+    missing = sorted(set(years) - set(saved_years))
+    if missing:
+        sys.exit(f"No saved data for {missing}. Seasons available: {saved_years}")
 
     results = []
     with pd.ExcelWriter(XLSX_PATH, engine="openpyxl") as writer:
         for year in years:
             draft = history[history["season"] == year]
-            if draft.empty:
-                sys.exit(f"{year} isn't in the saved data - rerun draft_history.py.")
             solved = solve_season(draft, all_players[all_players["season"] == year])
             solved["season"] = year
             write_board_sheet(writer, year, solved)

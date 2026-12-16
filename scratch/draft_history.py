@@ -18,7 +18,10 @@ Output, in scratch/output/:
                         draft_history.csv, so run this script first.
 
     uv run scratch/draft_history.py            # all seasons
-    uv run scratch/draft_history.py 2024 2025  # just these seasons
+    uv run scratch/draft_history.py 2026       # refresh just this season
+
+Refreshing some seasons keeps the others already saved. Season points only
+count the weeks our league played (no NFL week 18 since 2023).
 """
 
 import sys
@@ -30,7 +33,7 @@ from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import all_players_df, connect
+from utils import all_players_df, connect, fantasy_season_points
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 CSV_PATH = OUTPUT_DIR / "draft_history.csv"
@@ -85,7 +88,9 @@ def season_draft_df(league) -> pd.DataFrame:
                 "round_pick": pick.round_pick,
                 "player": pick.playerName,
                 "position": player.position if player else None,
-                "season_points": player.total_points if player else None,
+                "season_points": (
+                    fantasy_season_points(player, league) if player else None
+                ),
                 "player_id": pick.playerId,
                 "team_name": pick.team.team_name if pick.team else None,
                 "owner": owner_name(pick.team),
@@ -163,6 +168,15 @@ def write_all_picks_sheet(writer, history: pd.DataFrame) -> None:
         ws.cell(row=1, column=col).font = Font(bold=True)
 
 
+def keep_other_seasons(new: pd.DataFrame, path: Path) -> pd.DataFrame:
+    """Add the seasons already saved at `path` that `new` doesn't replace."""
+    if not path.exists():
+        return new
+    saved = pd.read_csv(path)
+    others = saved[~saved["season"].isin(new["season"])]
+    return pd.concat([others, new], ignore_index=True) if len(others) else new
+
+
 def main(requested_years: list[int]) -> None:
     current = connect()
     all_years = sorted([*current.previousSeasons, current.year])
@@ -193,15 +207,18 @@ def main(requested_years: list[int]) -> None:
         print("No drafts found.")
         return
 
-    history = pd.concat(frames, ignore_index=True).sort_values(
-        ["season", "overall_pick"]
-    )
+    history = keep_other_seasons(pd.concat(frames, ignore_index=True), CSV_PATH)
+    history = history.sort_values(["season", "overall_pick"])
+    players = keep_other_seasons(
+        pd.concat(player_frames, ignore_index=True), PLAYERS_PATH
+    ).sort_values("season", kind="stable")
 
     OUTPUT_DIR.mkdir(exist_ok=True)
     history.to_csv(CSV_PATH, index=False)
     write_workbook(history)
-    pd.concat(player_frames, ignore_index=True).to_csv(PLAYERS_PATH, index=False)
-    print(f"\nSaved {len(history)} picks to:")
+    players.to_csv(PLAYERS_PATH, index=False)
+    saved_years = sorted(int(year) for year in history["season"].unique())
+    print(f"\nSaved {len(history)} picks, seasons {saved_years}, to:")
     for path in (CSV_PATH, XLSX_PATH, PLAYERS_PATH):
         print(f"  {path.relative_to(Path.cwd())}")
 

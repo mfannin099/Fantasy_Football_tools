@@ -36,3 +36,12 @@ vs. points actually scored.
 `scratch/exploration_of_api.py` is exploratory work against the `espn_api`
 package, whose own docs are thin - it's for poking at what data is
 actually available before building anything on top of it.
+
+The draft scripts build on each other, so run `draft_history.py` first. Each
+one saves a spreadsheet to `scratch/output/` (gitignored):
+
+| Script | What it does |
+|---|---|
+| `scratch/draft_history.py` | Pulls every draft since 2022, plus season points for every NFL player |
+| `scratch/optimal_draft.py` | Finds the best possible draft in hindsight from each of the 12 slots |
+| `scratch/draft_strategy.py` | Shows what paid off by round and position, and compares one owner with the league |

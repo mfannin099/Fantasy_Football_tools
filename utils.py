@@ -90,6 +90,22 @@ def draft_value_df(league: League) -> pd.DataFrame:
     return df.sort_values("overall_pick")
 
 
+def fantasy_season_points(player, league: League) -> float:
+    """A player's points in the weeks our league actually played.
+
+    ESPN's total_points covers the whole NFL season, but since 2023 the league
+    has ended in week 17, so week 18 shouldn't count. We subtract the late
+    weeks rather than add up the earlier ones because ESPN sometimes leaves a
+    week out for players traded mid-season; the total is still right.
+    """
+    late = sum(
+        stats.get("points", 0)
+        for week, stats in player.stats.items()
+        if week > league.finalScoringPeriod
+    )
+    return round(player.total_points - late, 2)
+
+
 def all_players_df(league: League) -> pd.DataFrame:
     """Season points for every NFL player ESPN has a card for that year.
 
@@ -109,7 +125,7 @@ def all_players_df(league: League) -> pd.DataFrame:
                 "player_id": player.playerId,
                 "player": player.name,
                 "position": player.position,
-                "season_points": player.total_points,
+                "season_points": fantasy_season_points(player, league),
             }
     return pd.DataFrame(rows.values())
 
