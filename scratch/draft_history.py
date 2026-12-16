@@ -13,6 +13,9 @@ Output, in scratch/output/:
   draft_history.xlsx  - the same data to browse: one draft-board sheet per
                         season (color-coded by position) plus a filterable
                         "All picks" sheet. Open it in Excel or Numbers.
+  all_players.csv     - season points for every NFL player, drafted or not.
+                        optimal_draft.py and draft_strategy.py read this and
+                        draft_history.csv, so run this script first.
 
     uv run scratch/draft_history.py            # all seasons
     uv run scratch/draft_history.py 2024 2025  # just these seasons
@@ -27,11 +30,12 @@ from openpyxl.utils import get_column_letter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from utils import connect
+from utils import all_players_df, connect
 
 OUTPUT_DIR = Path(__file__).resolve().parent / "output"
 CSV_PATH = OUTPUT_DIR / "draft_history.csv"
 XLSX_PATH = OUTPUT_DIR / "draft_history.xlsx"
+PLAYERS_PATH = OUTPUT_DIR / "all_players.csv"
 
 # Light fills so the black player names stay readable.
 POSITION_COLORS = {
@@ -171,6 +175,7 @@ def main(requested_years: list[int]) -> None:
         years = [y for y in years if y in all_years]
 
     frames = []
+    player_frames = []
     for year in years:
         # Reuse the connection we already have for the current season.
         league = current if year == current.year else connect(year)
@@ -182,6 +187,7 @@ def main(requested_years: list[int]) -> None:
         note = f" ({unnamed} picks with no player name)" if unnamed else ""
         print(f"  {year}: {len(df)} picks, {df['round'].max()} rounds{note}")
         frames.append(df)
+        player_frames.append(all_players_df(league))
 
     if not frames:
         print("No drafts found.")
@@ -194,8 +200,9 @@ def main(requested_years: list[int]) -> None:
     OUTPUT_DIR.mkdir(exist_ok=True)
     history.to_csv(CSV_PATH, index=False)
     write_workbook(history)
+    pd.concat(player_frames, ignore_index=True).to_csv(PLAYERS_PATH, index=False)
     print(f"\nSaved {len(history)} picks to:")
-    for path in (CSV_PATH, XLSX_PATH):
+    for path in (CSV_PATH, XLSX_PATH, PLAYERS_PATH):
         print(f"  {path.relative_to(Path.cwd())}")
 
 

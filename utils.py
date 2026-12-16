@@ -88,3 +88,56 @@ def draft_value_df(league: League) -> pd.DataFrame:
         (df["round"] - 1) * league.settings.team_count + df["pick_in_round"]
     )
     return df.sort_values("overall_pick")
+
+
+def all_players_df(league: League) -> pd.DataFrame:
+    """Season points for every NFL player ESPN has a card for that year.
+
+    Unlike draft_value_df this includes undrafted players, which is what
+    lets us spot the breakouts nobody in the league picked.
+    """
+    # player_map is two-way (id -> name and name -> id); keep just the ids.
+    ids = [key for key in league.player_map if isinstance(key, int)]
+    rows = {}
+    for start in range(0, len(ids), 500):
+        players = league.player_info(playerId=ids[start : start + 500])
+        if not isinstance(players, list):
+            players = [players] if players else []
+        for player in players:
+            rows[player.playerId] = {
+                "season": league.year,
+                "player_id": player.playerId,
+                "player": player.name,
+                "position": player.position,
+                "season_points": player.total_points,
+            }
+    return pd.DataFrame(rows.values())
+
+
+# Starters per team. The league has used this lineup every season since 2022.
+TEAMS = 12
+STARTERS = {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "D/ST": 1, "K": 1}
+FLEX_POSITIONS = ["RB", "WR", "TE"]
+
+
+def replacement_points(players: pd.DataFrame) -> dict[str, float]:
+    """Points of the best player at each position who isn't a league starter.
+
+    `players` is one season of all_players_df. Fill all 12 teams' starting
+    spots (then the 12 flex spots) with the top scorers; the next player up at
+    each position is "replacement level" - roughly what's free on waivers.
+    Points above that are what a draft pick really buys you, and they make
+    positions comparable: a 300-point QB is ordinary, a 300-point RB is not.
+    """
+    ranked = players.sort_values("season_points", ascending=False)
+    used = {pos: TEAMS * count for pos, count in STARTERS.items()}
+    left_for_flex = pd.concat(
+        ranked[ranked["position"] == pos].iloc[used[pos] :] for pos in FLEX_POSITIONS
+    )
+    flex = left_for_flex.nlargest(TEAMS, "season_points")["position"].value_counts()
+    for pos, count in flex.items():
+        used[pos] += count
+    return {
+        pos: ranked.loc[ranked["position"] == pos, "season_points"].iloc[n]
+        for pos, n in used.items()
+    }
