@@ -2,7 +2,7 @@
 
 Two public sources, neither needing a login:
   - Fantasy Football Calculator: average draft position (ADP) in 12-team PPR
-    mock drafts from the days before each season. https://fantasyfootballcalculator.com
+    mock drafts from around the start of each season. https://fantasyfootballcalculator.com
   - ESPN's standard PPR game: season projections and weekly points since 2018.
     For QB, RB, WR and TE it scores the same way our league does.
 """
@@ -80,7 +80,7 @@ def fetch_adp(year: int) -> pd.DataFrame:
 
 
 def fetch_espn(year: int) -> pd.DataFrame:
-    """Every player's projection, ESPN rank and points for one season.
+    """Every player's projected and actual points for one season.
 
     Empty if ESPN hasn't opened the season yet.
     """
@@ -119,7 +119,6 @@ def fetch_espn(year: int) -> pd.DataFrame:
                 weeks = max(weeks, stats["scoringPeriodId"])
                 if stats["scoringPeriodId"] > last_week(year):
                     late += points
-        ranks = player.get("draftRanksByRankType", {})
         if position == "D/ST":
             key = defense_key(PRO_TEAM_MAP[DEFENSE_ID - player["id"]])
         else:
@@ -129,34 +128,53 @@ def fetch_espn(year: int) -> pd.DataFrame:
                 "player_id": player["id"],
                 "player": player["fullName"],
                 "position": position,
-                "projection": projection,
-                "espn_rank": ranks.get("PPR", {}).get("rank"),
-                "points": round(total - late, 2),
-                "last_week_played": weeks,
+                "projected_points": projection,
+                "actual_points": round(total - late, 2),
+                "weeks": weeks,
                 "key": key,
             }
         )
     return pd.DataFrame(rows)
 
 
-def season_market(year: int) -> pd.DataFrame:
-    """One row per player: ADP, projection, ESPN rank and points.
+def usable_projections(season: pd.DataFrame) -> bool:
+    """False once ESPN has overwritten a season's preseason projections.
 
-    Empty if the season isn't open yet.
+    During the season they shrink to "points still to come", and for 2023 they
+    were never restored. Real ones average over 200 for early picks.
+    """
+    early = season[season["adp"] <= 100]
+    return bool(early["projected_points"].mean() > 150)
+
+
+def season_market(year: int, saved: pd.DataFrame | None = None) -> pd.DataFrame:
+    """One row per player: ADP, projected points and actual points.
+
+    Empty if the season isn't open yet. If ESPN has overwritten its preseason
+    projections, the ones in `saved` (an earlier copy of this table) are used,
+    and if there are none they're left blank.
     """
     espn = fetch_espn(year)
-    if espn.empty:
-        return espn
+    adp = fetch_adp(year)
+    if espn.empty or adp.empty:
+        return pd.DataFrame()
     # Two players can share a name; the better-scoring one is who got drafted.
-    espn = espn.sort_values("points", ascending=False).drop_duplicates(
+    espn = espn.sort_values("actual_points", ascending=False).drop_duplicates(
         ["key", "position"]
     )
-    adp = fetch_adp(year)
-    if adp.empty:
-        espn["adp"] = None
-    else:
-        espn = espn.merge(adp, on=["key", "position"], how="outer")
-        espn["player"] = espn["player"].fillna(espn["name"])
-        espn = espn.drop(columns="name")
-    espn.insert(0, "season", year)
-    return espn
+    season = espn.merge(adp, on=["key", "position"], how="outer")
+    season["player"] = season["player"].fillna(season["name"])
+    # The rank, not the ADP itself, is what compares with a pick number: ADPs are
+    # averages, so they bunch up, and nobody's is exactly 1. Ties share a rank.
+    season["adp_rank"] = season["adp"].rank(method="min")
+    if not usable_projections(season):
+        before = {}
+        if saved is not None:
+            rows = saved[(saved["season"] == year) & saved["player_id"].notna()]
+            before = rows.set_index("player_id")["projected_points"]
+        season["projected_points"] = season["player_id"].map(before)
+    season.insert(0, "season", year)
+    season["season_over"] = season["weeks"].max() > last_week(year)
+    return season.drop(columns=["key", "name", "weeks"]).sort_values(
+        ["adp", "player_id"]
+    )

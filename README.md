@@ -1,83 +1,75 @@
 # Fantasy_Football_tools
-Tools to help me dominate in fantasy football, for next season Full PPR - Redraft
+
+Grades every draft our league has had on ESPN (2022 on), works out what the best
+possible draft would have been, and saves both as CSVs to analyze.
+
+The league: 12 teams, full PPR, redraft. Starters are QB, 2 RB, 2 WR, TE, FLEX,
+D/ST and K.
+
+## Run it
+
+```bash
+uv run scripts/get_data.py
+```
+
+```bash
+uv run scripts/analyze_drafts.py
+```
+
+| Step | What it does | Time |
+|---|---|---|
+| 1. `get_data.py` | Downloads every draft from ESPN, every player's points, ADP and projections | under a minute |
+| 2. `analyze_drafts.py` | Grades each draft, finds the optimal ones, saves the CSVs | a few seconds |
+
+Then open:
+
+| File | One row per | What's in it |
+|---|---|---|
+| `output/draft_picks.csv` | pick | Actual **and** optimal drafts: year, team, player, ADP, projected and actual points |
+| `output/draft_grades.csv` | team and year | Grades, and lineup points compared with the optimal draft |
+
+[docs/draft-grades.md](docs/draft-grades.md) explains every column and how the
+grades work.
+
+**When to rerun both:** right before each draft, because ESPN overwrites its
+preseason projections once games start, and after week 17, for final results.
 
 ## Setup
 
-Dependencies are managed with [uv](https://docs.astral.sh/uv/).
+1. Install with [uv](https://docs.astral.sh/uv/):
 
-```bash
-uv sync
-```
+   ```bash
+   uv sync
+   ```
 
-Copy `.env.example` to `.env` and fill in your own values:
+2. Create your settings file, then fill it in:
 
-```bash
-cp .env.example .env
-```
+   ```bash
+   cp .env.example .env
+   ```
 
-`.env` holds your ESPN session cookies (`ESPN_S2`, `ESPN_SWID`) and league info.
-It's gitignored and must never be committed. [workflow.md](docs/workflow.md)
-explains where to find each value.
+   | Setting | Where to find it |
+   |---|---|
+   | `ESPN_LEAGUE_ID` | The number after `leagueId=` in your league's web address |
+   | `ESPN_SEASON_YEAR` | The newest season your league has on ESPN. Earlier ones are found automatically |
+   | `ESPN_S2`, `ESPN_SWID` | Log in to ESPN in a browser, open its developer tools, and find the cookies for `espn.com` named `espn_s2` and `SWID`. Keep the curly brackets on `SWID` |
 
-**New here, or back after a while?** [workflow.md](docs/workflow.md) lists what to
-run, in what order, from setup through draft day.
-
-## Where things stand
-
-| Step | Status |
-|---|---|
-| 1. Pull our league's draft history | Done: `draft_history.py` |
-| 2. Grade every team's draft, every season | Done: `draft_grades.py` |
-| 3. Find the best possible draft for every season | Done: `optimal_draft.py` |
-| 4. Show grades and best drafts on a website | Not started. Steps 2 and 3 already save its data in `site_data/` |
-
-There is also a [tool for the next draft](#draft-tool).
-
-## Looking back at past drafts
-
-Run the first two commands first; the others read what they save.
-
-| Command | What it does |
-|---|---|
-| `uv run scripts/draft_history.py` | Pulls every draft since 2022, plus season points for every NFL player |
-| `uv run scripts/get_draft_data.py` | Saves draft positions (ADP), projections and past results |
-| `uv run scripts/draft_grades.py` | Grades every team's draft 1-10 and A-F: once against ADP, once on results |
-| `uv run scripts/optimal_draft.py` | Finds the best possible draft in hindsight from each of the 12 slots |
-| `uv run scripts/draft_strategy.py` | Shows what paid off by round and position, and compares one owner with the league |
-
-Spreadsheets are saved in `reports/` under the script's name.
-[draft-research.md](docs/draft-research.md#how-drafts-are-graded) explains the grades.
-
-## Draft tool
-
-On draft day, in this order:
-
-| Command | What it does |
-|---|---|
-| `uv run scripts/get_draft_data.py` | Saves draft positions (ADP), projections and past results. Run it **before** the season starts: ESPN overwrites its projections |
-| `uv run scripts/draft_plan.py` | A round-by-round plan with fallbacks for each of the 12 slots |
-| `uv run scripts/draft_day.py 7` | Live advice from slot 7: type each pick as it happens |
-
-To practice, add a past season: `uv run scripts/draft_day.py 7 2025`.
-
-In tests on past drafts the tool did about as well as following ADP, not
-reliably better. [draft-research.md](docs/draft-research.md) has the numbers.
-`uv run scripts/test_draft_planner.py` repeats the test on our league's drafts
-(run `draft_history.py` first).
+The cookies work like a password, so never share or commit `.env`. If ESPN says
+access is denied, they've probably expired: copy fresh ones.
 
 ## Layout
 
-| Folder | What's in it |
+| File | What it does |
 |---|---|
-| `scripts/` | The tools you run |
-| `fftools/` | Code the scripts share: league rules, data sources, player value, grades, the forecast and draft simulator, saving files |
-| `docs/` | [workflow.md](docs/workflow.md): what to run and when. [draft-research.md](docs/draft-research.md): the research behind the draft tool, and how well it tested |
-| `scratch/` | Experiments. `exploration_of_api.py` pokes at what the thinly documented `espn_api` package offers |
-| `reports/` | Spreadsheets to open (gitignored) |
-| `site_data/` | JSON for the future website: `draft_grades.json` and `optimal_draft.json` (gitignored) |
-| `data/` | CSVs the scripts pass to each other; nothing to open (gitignored) |
+| `scripts/` | The two commands above |
+| `fftools/espn.py` | Our league's drafts and player points |
+| `fftools/market.py` | ADP and projections, matched to ESPN's players |
+| `fftools/lineup.py` | League rules, best lineup, and what a player is worth. Edit this if the rules change |
+| `fftools/grades.py` | Draft grades |
+| `fftools/optimal.py` | Optimal drafts |
+| `fftools/storage.py` | Where files are saved |
 
-`reports/`, `site_data/` and `data/` contain league members' names, so they must
-never be committed. Use Matt's name in any example in the code or docs.
+`data/` (raw downloads) and `output/` contain league members' names, so they're
+gitignored and must never be committed. Use Matt's name in any example.
 
-Draft positions come from [Fantasy Football Calculator](https://fantasyfootballcalculator.com).
+ADP comes from [Fantasy Football Calculator](https://fantasyfootballcalculator.com).
