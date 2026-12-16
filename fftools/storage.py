@@ -18,6 +18,7 @@ REPORTS_DIR = ROOT / "reports"
 
 DRAFTS_CSV = DATA_DIR / "draft_history.csv"
 PLAYERS_CSV = DATA_DIR / "all_players.csv"
+MARKET_CSV = DATA_DIR / "market.csv"
 
 
 def load_saved() -> tuple[pd.DataFrame, pd.DataFrame]:

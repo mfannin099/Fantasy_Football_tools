@@ -13,8 +13,10 @@ full PPR, QB, 2 RB, 2 WR, TE, FLEX (RB/WR/TE), D/ST, K. 14 rounds since 2024.
 2. Judge a pick against what that draft spot normally returns, and keep the
    quality of the decision separate from how it turned out.
 3. No position strategy wins every year. The best plan depends on who is
-   likely to be left at your next pick, so the tool should simulate drafts
-   rather than follow a fixed rule such as "Zero RB".
+   likely to be left at your next pick, so the tool simulates drafts rather than
+   following a fixed rule such as "Zero RB".
+4. Average draft position (ADP) is very hard to beat. Our tool ties with it, so
+   use it to prepare and as a second opinion, not as a guaranteed edge.
 
 ## How they value players before a draft
 
@@ -28,8 +30,8 @@ versions, which differ only in the player you compare against
 | VOLS | the last starter at the position | worth to a starting lineup |
 | VONA | the best player likely to be there at your next pick | deciding now or later |
 
-`fftools/value.py` already does a version of VOLS. **VONA is the missing piece**,
-and it is the one that depends on your draft slot. The same article warns that
+`fftools/value.py` does a version of VOLS. VONA is the one that depends on your
+draft slot, and it's what the simulator adds. The same article warns that
 projections are middle-of-the-road guesses, so they undersell players with a
 high ceiling.
 
@@ -89,46 +91,87 @@ relationship) to 1 (same order).
 | Source | Finding | Use it? |
 |---|---|---|
 | [Fantasy Football Calculator][ffc] ADP, 12-team PPR | All five seasons, from just before or around week 1. Correlates 0.92-0.95 with our real picks, typically 10-13 picks off | **Yes.** Free to use with credit |
-| ESPN PPR rank | 0.96 with our picks in 2025 and 2026; 2022-2024 are missing or overwritten | Yes, if saved on draft day |
+| ESPN PPR rank | 0.96 with our picks in 2025 and 2026, but mixing it into ADP barely improved the guess of who goes when. 2022-2024 are missing or overwritten | No |
 | ESPN season projections | Look like preseason numbers for 2022, 2024 and 2025. Broken for 2023; 2026 now shows only the rest of the season | Yes, if saved on draft day |
 | ESPN ADP | Overwritten (everyone is 170 for 2025 and 2026) | No |
 
-- **Our league drafts very close to ESPN's list**, so who will be left at each
-  pick is fairly predictable.
+- **Our league drafts close to ADP**, so who will be left at each pick is fairly
+  predictable early on. Picks stray about 2 spots from ADP in the first half of
+  round 1 and about 20 by round 8.
 - **Projections ranked RBs and WRs slightly better than ADP** in all three
   usable seasons, but not QBs and TEs every time. In 2025 neither source had
   any skill at QB or TE.
 - **Projections run high.** In 2024 and 2025, drafted RBs and WRs scored 12-28%
-  less than projected on average, so the tool must scale them down.
+  less than projected on average, so the tool scales them down.
+- **ESPN's public game data goes back to 2018**, with the same QB/RB/WR/TE
+  scoring as our league. The tool learns from those extra seasons.
 
-## Proposed tool
+## The draft tool
 
-1. **Value.** Start from projections, scale them to what players at that
-   position and draft range really scored, and convert to points above
-   replacement. Keep the spread of outcomes, not just the average.
-2. **Availability.** Simulate the other 11 teams picking from ADP with its
-   normal spread, nudged toward ESPN's list.
-3. **Decision.** At each of Matt's picks, try each sensible option, simulate
-   the rest of the draft many times, and keep the one whose final starting
-   lineup scores best on average.
-4. **Output.** For each slot 1-12: a round-by-round plan with a main target,
-   fallbacks, and the chance each is still there. Later, a live mode that
-   updates as real picks come in.
+1. **Value** (`fftools/forecast.py`). Expected points from ADP and ESPN's
+   projection, learned from past seasons. The range of outcomes comes from how
+   far similar players really finished from their forecast.
+2. **Availability** (`fftools/simulate.py`). 300 simulated drafts in which the
+   other teams stray from ADP as much as our league does.
+3. **Decision** (`fftools/advisor.py`). Take the best player left by ADP, unless
+   the simulator expects another position to add at least 10 points.
+4. **Use.** `draft_plan.py` prints a plan for every slot before the draft, and
+   `draft_day.py` gives live advice as picks come in.
 
-**Prove it before trusting it.** Replay 2022-2026 using only what was known
-before each draft. Compare the tool with Matt's real teams, the league average,
-and simply taking the best ADP available. If it can't beat the ADP approach,
-it isn't adding anything. Five seasons is a small test, so a narrow win won't
-prove much.
+### Does it work?
 
-`scripts/optimal_draft.py` stays useful as the ceiling: it shows the best
-draft with perfect hindsight, which no plan can reach.
+**It ties with simply drafting by ADP.** It isn't a proven edge.
 
-**Timing**
-- *Now:* build and test on past seasons.
-- *Summer 2027:* load 2027 ADP and projections.
-- *Draft day 2027:* save ESPN's ranks and projections **before** the draft.
-  ESPN overwrites them during the season, and they can't be recovered.
+Replaying our real drafts from all 12 slots, knowing only what was known then
+(`scripts/test_draft_planner.py`), average lineup points were:
+
+| Season | Tool | ADP list | Our real teams |
+|---|---|---|---|
+| 2022 | 1632 | 1590 | 1554 |
+| 2023 | 1666 | 1638 | 1580 |
+| 2024 | 1559 | 1599 | 1622 |
+| 2025 | 1481 | 1499 | 1575 |
+| 2026 (in progress) | 1365 | 1314 | 1307 |
+| **Average** | **1541** | **1528** | **1528** |
+
+From Matt's own five slots: tool 1566, ADP list 1551, **Matt's real teams 1582**.
+
+Two larger one-off tests used simulated opponents over 2018-2026, with each
+season scored by a forecast that hadn't seen it. The "±" is how far luck alone
+could plausibly move the average (one standard error over nine seasons).
+
+| Approach | Points vs. ADP list |
+|---|---|
+| Simulator decides every pick | -3 ± 19, then +11 ± 21 in a second run |
+| **Simulator needs a 10-point gain (what the tool uses)** | **+8 ± 11** |
+| Simulator needs a 25-point gain | -2 ± 1 |
+| Simulator, at most 1 TE | -15 ± 16 |
+| Simulator, at most 1 QB and 1 TE | -36 ± 7 |
+| Most points above replacement, no look-ahead | -33 ± 16 |
+
+What to take from that:
+- **ADP is very hard to beat.** It already contains most of what projections
+  know. Drafting straight down a points-above-replacement list did worse.
+- **Nine seasons can't separate approaches this close.** Tuning further against
+  the same seasons would only fit their luck.
+- **The 10-point rule was chosen for steadiness**, not for its average: its worst
+  season cost 42 points, against 87 when the simulator decided everything.
+
+### What it leaves out
+
+Weekly lineups, byes, waiver pickups beyond a fixed "free player" level,
+trades, and news after ADP was collected. Kickers and defenses are always the
+last two picks.
+
+### For the 2027 draft
+
+1. The day of the draft, run `uv run scripts/get_draft_data.py 2027`. Check that
+   it says preseason projections: **yes**. ESPN overwrites them once games start.
+2. Run `uv run scripts/draft_plan.py` to prepare.
+3. Run `uv run scripts/draft_day.py <your slot>` during the draft.
+
+`scripts/optimal_draft.py` stays useful as the ceiling: the best draft with
+perfect hindsight, which no plan can reach.
 
 [vbd]: https://www.fantasypros.com/2025/06/fantasy-football-draft-strategy-value-based-drafting-vorp-vols-vona
 [clay]: https://www.espn.com/fantasy/football/story/_/id/49473842/2026-fantasy-football-draft-strategy-how-draft

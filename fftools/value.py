@@ -28,4 +28,5 @@ def replacement_points(players: pd.DataFrame) -> dict[str, float]:
     return {
         pos: ranked.loc[ranked["position"] == pos, "season_points"].iloc[n]
         for pos, n in used.items()
+        if (ranked["position"] == pos).any()  # data may leave out K and D/ST
     }
