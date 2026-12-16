@@ -37,3 +37,4 @@ scratch/*.png
 # Generated files. They hold league members' names, so never commit them.
 /data/
 /reports/
+/site_data/

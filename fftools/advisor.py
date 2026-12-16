@@ -15,8 +15,8 @@ from dataclasses import dataclass
 import pandas as pd
 
 from fftools.forecast import POSITIONS
+from fftools.league import STARTERS
 from fftools.simulate import MOST_AT_POSITION, DraftSimulator
-from fftools.value import STARTERS
 
 # Tested 0, 10 and 25. All tied with ADP on average; 0 swung twice as much from
 # season to season, and 25 almost never disagreed with ADP.

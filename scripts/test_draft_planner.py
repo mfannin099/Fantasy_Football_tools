@@ -14,7 +14,7 @@ Every draft is scored the same way: points from its best QB, 2 RB, 2 WR, TE
 and FLEX over the season, where anyone worse than a free waiver pickup counts
 as that pickup. Kickers and defenses are left out.
 
-    uv run scripts/test_draft_planner.py    # about a minute
+    uv run scripts/test_draft_planner.py    # under a minute
 """
 
 from concurrent.futures import ProcessPoolExecutor
@@ -24,11 +24,10 @@ import pandas as pd
 
 from fftools.advisor import advise, best_by_adp
 from fftools.forecast import POSITIONS, Forecast, waiver_points
+from fftools.league import MY_NAME, TEAMS
 from fftools.simulate import LATE_PICKS, DraftSimulator, lineup_points, snake_picks
-from fftools.storage import MARKET_CSV, REPORTS_DIR, load_saved
-from fftools.value import TEAMS
+from fftools.storage import REPORTS_DIR, load_market, load_saved
 
-MY_NAME = "Matt Fannin"
 XLSX_PATH = REPORTS_DIR / "draft_planner_test.xlsx"
 
 
@@ -70,7 +69,7 @@ def replay(choose, simulator, real_order, my_picks) -> list[int]:
 
 def test_season(year: int) -> list[dict]:
     history, _ = load_saved()
-    market = pd.read_csv(MARKET_CSV)
+    market = load_market(POSITIONS)
     draft = history[history["season"] == year].sort_values("overall_pick")
     season = market[market["season"] == year]
     forecast = Forecast(market[market["season"] < year])
@@ -110,8 +109,6 @@ def test_season(year: int) -> list[dict]:
 
 
 def main() -> None:
-    if not MARKET_CSV.exists():
-        raise SystemExit("No data yet - run `uv run scripts/get_draft_data.py` first.")
     history, _ = load_saved()
     years = sorted(int(y) for y in history["season"].unique())
     with ProcessPoolExecutor() as pool:

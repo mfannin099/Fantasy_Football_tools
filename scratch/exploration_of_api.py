@@ -3,11 +3,75 @@
 The eventual goal is a model that predicts who's worth drafting next year.
 This checks whether the two inputs that needs - season points per player,
 and draft history (round/pick/team/bid) - are actually available from the
-API. The connection and DataFrame-shaping logic live in fftools/espn.py so
-other scripts/notebooks can reuse them.
+API. The scripts that came out of it use fftools/espn.py instead.
 """
 
-from fftools.espn import connect, draft_value_df, rostered_players_df
+import pandas as pd
+from espn_api.football import League
+
+from fftools.espn import connect
+
+
+def rostered_players_df(league: League) -> pd.DataFrame:
+    """Every currently-rostered player's season points, for the current year."""
+    return pd.DataFrame(
+        [
+            {
+                "player": player.name,
+                "playerId": player.playerId,
+                "position": player.position,
+                "pro_team": player.proTeam,
+                "fantasy_team": team.team_name,
+                "injury_status": player.injuryStatus,
+                "total_points": player.total_points,
+                "projected_total_points": player.projected_total_points,
+                "percent_owned": player.percent_owned,
+                "percent_started": player.percent_started,
+            }
+            for team in league.teams
+            for player in team.roster
+        ]
+    )
+
+
+def draft_value_df(league: League) -> pd.DataFrame:
+    """Draft picks enriched with each player's end-of-season totals.
+
+    league.draft is populated automatically on connect. player_info() takes
+    a list of playerIds and fetches season stats in one call, even for
+    players later dropped and no longer on any roster - that's what makes
+    pick-vs-performance possible at all.
+    """
+    if not league.draft:
+        return pd.DataFrame()
+
+    player_ids = [pick.playerId for pick in league.draft if pick.playerId]
+    players = league.player_info(playerId=player_ids)
+    if not isinstance(players, list):
+        players = [players] if players else []
+    stats_by_id = {p.playerId: p for p in players if p}
+
+    rows = []
+    for pick in league.draft:
+        player = stats_by_id.get(pick.playerId)
+        rows.append(
+            {
+                "round": pick.round_num,
+                "pick_in_round": pick.round_pick,
+                "drafted_by": pick.team.team_name if pick.team else None,
+                "player": pick.playerName,
+                "bid_amount": pick.bid_amount,
+                "keeper": pick.keeper_status,
+                "position": player.position if player else None,
+                "total_points": player.total_points if player else None,
+            }
+        )
+
+    df = pd.DataFrame(rows)
+    df["overall_pick"] = (
+        (df["round"] - 1) * league.settings.team_count + df["pick_in_round"]
+    )
+    return df.sort_values("overall_pick")
 
 
 def main():

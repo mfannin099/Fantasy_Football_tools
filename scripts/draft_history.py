@@ -16,7 +16,7 @@ Output:
   data/all_players.csv        - season points for every NFL player, drafted or
                                 not, for the other scripts
 
-optimal_draft.py and draft_strategy.py read those CSVs, so run this first.
+The other looking-back scripts read those CSVs, so run this first.
 
     uv run scripts/draft_history.py            # all seasons
     uv run scripts/draft_history.py 2026       # refresh just this season
@@ -28,11 +28,9 @@ count the weeks our league played (no NFL week 18 since 2023).
 import sys
 
 import pandas as pd
-from openpyxl.styles import Font
-from openpyxl.utils import get_column_letter
 
-from fftools.espn import all_players_df, connect, fantasy_season_points
-from fftools.spreadsheets import write_board_sheet
+from fftools.espn import all_players_df, connect, season_draft_df
+from fftools.spreadsheets import write_board_sheet, write_table_sheet
 from fftools.storage import (
     DATA_DIR,
     DRAFTS_CSV,
@@ -45,72 +43,11 @@ from fftools.storage import (
 XLSX_PATH = REPORTS_DIR / "draft_history.xlsx"
 
 
-def owner_name(team) -> str | None:
-    """'First Last' of the team's primary owner, or None if unknown."""
-    if not team or not team.owners:
-        return None
-    owner = team.owners[0]
-    name = f"{owner.get('firstName', '')} {owner.get('lastName', '')}".strip()
-    return name or owner.get("displayName")
-
-
-def season_players(league) -> dict:
-    """Drafted players' details for that season, keyed by playerId.
-
-    player_info() fetches every drafted player in one request, including
-    players later dropped - that's where position and season points come from.
-    """
-    ids = [pick.playerId for pick in league.draft if pick.playerId]
-    players = league.player_info(playerId=ids) if ids else []
-    if not isinstance(players, list):
-        players = [players] if players else []
-    return {p.playerId: p for p in players if p}
-
-
-def season_draft_df(league) -> pd.DataFrame:
-    """One row per pick for the season `league` was connected to."""
-    team_count = league.settings.team_count
-    players = season_players(league)
-    rows = []
-    for pick in league.draft:
-        player = players.get(pick.playerId)
-        rows.append(
-            {
-                "season": league.year,
-                "overall_pick": (pick.round_num - 1) * team_count + pick.round_pick,
-                "round": pick.round_num,
-                "round_pick": pick.round_pick,
-                "player": pick.playerName,
-                "position": player.position if player else None,
-                "season_points": (
-                    fantasy_season_points(player, league) if player else None
-                ),
-                "player_id": pick.playerId,
-                "team_name": pick.team.team_name if pick.team else None,
-                "owner": owner_name(pick.team),
-                "keeper": pick.keeper_status,
-                "bid_amount": pick.bid_amount,
-            }
-        )
-    return pd.DataFrame(rows)
-
-
 def write_workbook(history: pd.DataFrame) -> None:
     with pd.ExcelWriter(XLSX_PATH, engine="openpyxl") as writer:
         for season, season_df in history.groupby("season"):
             write_board_sheet(writer, season, season_df)
-        write_all_picks_sheet(writer, history)
-
-
-def write_all_picks_sheet(writer, history: pd.DataFrame) -> None:
-    history.to_excel(writer, sheet_name="All picks", index=False)
-    ws = writer.sheets["All picks"]
-    ws.auto_filter.ref = ws.dimensions
-    ws.freeze_panes = "A2"
-    for col, name in enumerate(history.columns, start=1):
-        longest = max(len(str(name)), history[name].astype(str).str.len().max())
-        ws.column_dimensions[get_column_letter(col)].width = min(longest + 2, 30)
-        ws.cell(row=1, column=col).font = Font(bold=True)
+        write_table_sheet(writer, "All picks", history)
 
 
 def main(requested_years: list[int]) -> None:

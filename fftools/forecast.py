@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from fftools.market import last_week
-from fftools.storage import MARKET_CSV
+from fftools.storage import load_market
 from fftools.value import replacement_points
 
 POSITIONS = ["QB", "RB", "WR", "TE"]
@@ -144,9 +144,7 @@ def load_season_to_draft(year: int | None = None):
 
     The forecast only learns from earlier seasons.
     """
-    if not MARKET_CSV.exists():
-        sys.exit("No data yet - run `uv run scripts/get_draft_data.py` first.")
-    market = pd.read_csv(MARKET_CSV)
+    market = load_market(POSITIONS)
     have_adp = sorted(int(y) for y in market.dropna(subset=["adp"])["season"].unique())
     year = year or have_adp[-1]
     if year not in have_adp[1:]:

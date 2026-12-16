@@ -12,20 +12,25 @@ flowchart TD
     DH --> HIST[(data/draft_history.csv<br>data/all_players.csv)]
     GD --> MARKET[(data/market.csv)]
 
-    HIST --> DS[3. draft_strategy.py]
+    HIST --> GR[3. draft_grades.py]
+    MARKET --> GR
     HIST --> OD[4. optimal_draft.py]
-    HIST --> TEST[5. test_draft_planner.py]
+    HIST --> DS[5. draft_strategy.py]
+    HIST --> TEST[6. test_draft_planner.py]
     MARKET --> TEST
-    MARKET --> PLAN[6. draft_plan.py]
-    MARKET --> DAY[7. draft_day.py]
+    MARKET --> PLAN[7. draft_plan.py]
+    MARKET --> DAY[8. draft_day.py]
+
+    GR --> SITE[(site_data/*.json<br>for the future website)]
+    OD --> SITE
 ```
 
 Steps 1 and 2 fetch data. Everything else only reads what they saved, so it
 works offline and can be rerun in any order. There are two separate paths:
 
-- **Looking back** (3, 4) needs step 1.
-- **Drafting** (6, 7) needs step 2. It doesn't use your ESPN login at all.
-- **Testing the tool** (5) needs both.
+- **Looking back** (3-5) needs step 1. The grades also need step 2, for ADP.
+- **Drafting** (7, 8) needs step 2. It doesn't use your ESPN login at all.
+- **Testing the tool** (6) needs both.
 
 ## One-time setup
 
@@ -58,13 +63,15 @@ works offline and can be rerun in any order. There are two separate paths:
 |---|---|---|---|
 | 1 | `uv run scripts/draft_history.py` | Every league draft, and every player's points. Open `reports/draft_history.xlsx` | under a minute |
 | 2 | `uv run scripts/get_draft_data.py` | ADP, projections and results since 2018. Nothing to open | under a minute |
-| 3 | `uv run scripts/draft_strategy.py` | What paid off by round and position, and you vs. the league. `reports/draft_strategy.xlsx` | seconds |
-| 4 | `uv run scripts/optimal_draft.py` | The best possible draft in hindsight from each slot. `reports/optimal_draft.xlsx` | about 15 seconds |
-| 5 | `uv run scripts/test_draft_planner.py` | How the draft tool would have done in your real drafts. `reports/draft_planner_test.xlsx` | about a minute |
-| 6 | `uv run scripts/draft_plan.py` | A round-by-round plan for all 12 slots. `reports/draft_plan.xlsx` | about 20 seconds |
-| 7 | `uv run scripts/draft_day.py 7` | Live advice from slot 7 | as long as your draft |
+| 3 | `uv run scripts/draft_grades.py` | Every team's draft graded 1-10 and A-F. `reports/draft_grades.xlsx` | seconds |
+| 4 | `uv run scripts/optimal_draft.py` | The best possible draft in hindsight from each slot. `reports/optimal_draft.xlsx` | seconds |
+| 5 | `uv run scripts/draft_strategy.py` | What paid off by round and position, and you vs. the league. `reports/draft_strategy.xlsx` | seconds |
+| 6 | `uv run scripts/test_draft_planner.py` | How the draft tool would have done in your real drafts. `reports/draft_planner_test.xlsx` | under a minute |
+| 7 | `uv run scripts/draft_plan.py` | A round-by-round plan for all 12 slots. `reports/draft_plan.xlsx` | about 20 seconds |
+| 8 | `uv run scripts/draft_day.py 7` | Live advice from slot 7 | as long as your draft |
 
-Only 1 and 2 have to come first. Steps 3-5 are optional background.
+Only 1 and 2 have to come first. Steps 3-6 look back, so skip them if you only
+want to prepare for a draft.
 
 ## Through the year
 
@@ -80,7 +87,8 @@ uv run scripts/draft_history.py 2026
 uv run scripts/get_draft_data.py 2026
 ```
 
-Then rerun `draft_strategy.py` to see how your draft turned out. The forecast
+Then rerun `draft_grades.py` and `optimal_draft.py` for the final results grades
+and best drafts, and `draft_strategy.py` to see how your own draft turned out. The forecast
 ignores a season until it's finished, so skipping this means 2026 isn't used.
 
 ### Summer: practice
@@ -147,16 +155,17 @@ you know something it doesn't, such as an injury that day. See
 | 3 | `fftools/simulate.py` | Plays out the rest of the draft 300 times to see who will be left and which plan scores best |
 | 4 | `fftools/advisor.py` | Takes the best player by ADP, unless the simulation expects at least 10 more points elsewhere |
 
-Supporting files: `fftools/value.py` (lineup rules and free-pickup level),
-`fftools/espn.py` (your league), `fftools/storage.py` (file locations) and
-`fftools/spreadsheets.py` (draft boards).
+Supporting files: `fftools/league.py` (the league's rules), `fftools/value.py`
+(free-pickup level), `fftools/espn.py` (your league's data),
+`fftools/grades.py` (draft grades), `fftools/storage.py` (file locations) and
+`fftools/spreadsheets.py` (spreadsheet layouts).
 
 **If the league's rules change,** these are the places to edit:
 
 | Change | Where |
 |---|---|
-| Starting lineup or number of teams | `STARTERS` and `TEAMS` in `fftools/value.py`, and `lineup_points` in `fftools/simulate.py` if the flex changes |
-| Number of rounds | `ROUNDS` in `fftools/simulate.py` |
+| Starting lineup or number of teams | `STARTERS` and `TEAMS` in `fftools/league.py`, and `lineup_points` in `fftools/simulate.py` if the flex changes |
+| Number of rounds | `ROUNDS` in `fftools/league.py` |
 | Scoring | `ESPN_URL` in `fftools/market.py` uses ESPN's standard full PPR, which matches the league today |
 
 ## If something goes wrong
@@ -166,6 +175,7 @@ Supporting files: `fftools/value.py` (lineup rules and free-pickup level),
 | `No saved data yet` | Run `draft_history.py` |
 | `No data yet` | Run `get_draft_data.py` |
 | `not published yet` | The season's data isn't out. Try again closer to the draft |
+| `No ADP for [...]` from `draft_grades.py` | Run `get_draft_data.py` |
 | `No ADP for 2027` | Run `get_draft_data.py 2027` first |
 | `no preseason projections for ...` | It still works, using ADP alone. Normal for 2023 and 2026 |
 | ESPN says access is denied or the league can't be found | Your cookies have probably expired. Copy fresh ones into `.env`, and check the league ID and year |

@@ -17,9 +17,8 @@ import numpy as np
 import pandas as pd
 
 from fftools.forecast import POSITIONS
-from fftools.value import STARTERS, TEAMS
+from fftools.league import STARTERS, TEAMS
 
-ROUNDS = 14
 LATE_PICKS = 2  # ours, for the kicker and defense
 FIRST_KICKER_PICK = 109  # when the other teams start taking theirs
 # More than these never help a lineup that starts 1 QB and 1 TE.

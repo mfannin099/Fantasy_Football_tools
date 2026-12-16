@@ -12,6 +12,7 @@ import re
 
 import pandas as pd
 import requests
+from espn_api.football.constant import PRO_TEAM_MAP
 
 FIRST_SEASON = 2018  # ESPN's public game data starts here
 ADP_URL = "https://fantasyfootballcalculator.com/api/v1/adp/ppr"
@@ -35,16 +36,23 @@ SAME_PLAYER = {
     "kennygainwell": "kennethgainwell",
 }
 
+# A defense's ESPN id is this minus its NFL team's number.
+DEFENSE_ID = -16000
 
-def name_key(name: str, position: str) -> str:
+
+def name_key(name: str) -> str:
     """A spelling-proof key: 'Odell Beckham Jr.' and 'Odell Beckham' match."""
-    if position == "D/ST":  # 'Denver Defense' vs. 'Broncos D/ST': not needed
-        return name.lower()
     words = re.sub(r"[^a-z ]", "", name.lower()).split()
     while len(words) > 2 and words[-1] in {"jr", "sr", "ii", "iii", "iv", "v"}:
         words.pop()
     key = "".join(words)
     return SAME_PLAYER.get(key, key)
+
+
+def defense_key(team: str) -> str:
+    """Defenses go by team: one site says 'Denver Defense', ESPN 'Broncos D/ST'."""
+    team = team.lower()
+    return {"was": "wsh"}.get(team, team)
 
 
 def last_week(year: int) -> int:
@@ -62,7 +70,12 @@ def fetch_adp(year: int) -> pd.DataFrame:
     if players.empty:
         return players
     players["position"] = players["position"].replace(ADP_POSITIONS)
-    players["key"] = [name_key(*p) for p in zip(players["name"], players["position"])]
+    players["key"] = [
+        defense_key(team) if position == "D/ST" else name_key(name)
+        for name, position, team in zip(
+            players["name"], players["position"], players["team"]
+        )
+    ]
     return players[["key", "name", "position", "adp"]]
 
 
@@ -107,6 +120,10 @@ def fetch_espn(year: int) -> pd.DataFrame:
                 if stats["scoringPeriodId"] > last_week(year):
                     late += points
         ranks = player.get("draftRanksByRankType", {})
+        if position == "D/ST":
+            key = defense_key(PRO_TEAM_MAP[DEFENSE_ID - player["id"]])
+        else:
+            key = name_key(player["fullName"])
         rows.append(
             {
                 "player_id": player["id"],
@@ -116,23 +133,20 @@ def fetch_espn(year: int) -> pd.DataFrame:
                 "espn_rank": ranks.get("PPR", {}).get("rank"),
                 "points": round(total - late, 2),
                 "last_week_played": weeks,
+                "key": key,
             }
         )
-    players = pd.DataFrame(rows)
-    players["key"] = [name_key(*p) for p in zip(players["player"], players["position"])]
-    return players
+    return pd.DataFrame(rows)
 
 
 def season_market(year: int) -> pd.DataFrame:
-    """One row per QB, RB, WR and TE: ADP, projection, ESPN rank and points.
+    """One row per player: ADP, projection, ESPN rank and points.
 
-    Kickers and defenses are left out: the plan is always to take them last.
     Empty if the season isn't open yet.
     """
     espn = fetch_espn(year)
     if espn.empty:
         return espn
-    espn = espn[espn["position"].isin(["QB", "RB", "WR", "TE"])]
     # Two players can share a name; the better-scoring one is who got drafted.
     espn = espn.sort_values("points", ascending=False).drop_duplicates(
         ["key", "position"]
@@ -141,9 +155,8 @@ def season_market(year: int) -> pd.DataFrame:
     if adp.empty:
         espn["adp"] = None
     else:
-        adp = adp[adp["position"].isin(["QB", "RB", "WR", "TE"])]
         espn = espn.merge(adp, on=["key", "position"], how="outer")
         espn["player"] = espn["player"].fillna(espn["name"])
         espn = espn.drop(columns="name")
     espn.insert(0, "season", year)
-    return espn.sort_values("adp").reset_index(drop=True)
+    return espn

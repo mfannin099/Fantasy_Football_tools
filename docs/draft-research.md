@@ -83,6 +83,62 @@ means the player was worth starting; "value" is points above replacement.
 - These groups are small (11-26 picks each for QB and TE), so treat them as
   hints.
 
+## How drafts are graded
+
+`scripts/draft_grades.py` gives every team two grades per season, following the
+rule above: judge the decision separately from how it turned out.
+
+| Grade | Question it answers |
+|---|---|
+| **ADP grade** (the main one) | Did you get players later than they usually go? |
+| **Results grade** | Did your players then beat what your picks normally return? |
+
+1. **Put a value on every spot in the draft.** Players since 2018 show how many
+   points above a free pickup each ADP rank really returns: about 107 for the
+   first pick, 61 at pick 24, 28 at pick 60 and 8 at pick 160. This is why a reach
+   in round 1 costs far more than the same reach in round 12.
+2. **Grade each pick.** ADP gain is the value of the player's ADP rank minus the
+   value of the pick used on him. Result gain is the points above a free pickup
+   he really scored, minus the value of the pick. A bust counts as 0, not less.
+3. **Add up each team and compare it with that year's other 11.** 5.5 is average
+   and every 2 points is one standard deviation, limited to 1-10.
+
+| Letter | A | B | C | D | F |
+|---|---|---|---|---|---|
+| Score | 8 or more | 6.5-7.9 | 4.5-6.4 | 3-4.4 | under 3 |
+
+Grades compare teams within a year, so a 7 in 2024 and a 7 in 2025 mean the same
+standing in the league, not the same number of points.
+
+### What the grades show so far
+
+**A good ADP grade has not meant a good result.** Over 60 drafts, teams with
+better ADP grades had slightly worse results (correlation -0.34). Matt averages
+4.1 against ADP but 7.1 on results.
+
+Pick by pick, though, bargains did pay off a little. For QB, RB, WR and TE picks
+in rounds 1-9:
+
+| Compared with ADP | Picks | Points vs. what the pick normally returns |
+|---|---|---|
+| Reached by 13 or more | 90 | +1 |
+| Reached by 4-12 | 103 | -10 |
+| Within 3 | 170 | 0 |
+| Bargain of 4-12 | 116 | +3 |
+| Bargain of 13 or more | 57 | +7 |
+
+Teams' ADP gains are only about 22 points apart, while their results are about
+111 apart, so luck with players swamps the ADP grade. The negative link between
+the two is most likely chance, not a reason to reach.
+
+Limits:
+- **2026 ADP was collected September 8-15**, so it may include week 1 news that
+  nobody had on draft day. Treat 2026's ADP grades with some caution.
+- A player with no ADP counts as going right after the last player who has one.
+  That is mostly late kickers and defenses, plus a few late QB, RB, WR and TE
+  picks.
+- Grades ignore roster needs: a fourth quarterback at a bargain still scores well.
+
 ## Which data can be trusted
 
 This was checked against our five real drafts. Correlations run from 0 (no
@@ -127,14 +183,18 @@ Replaying our real drafts from all 12 slots, knowing only what was known then
 
 | Season | Tool | ADP list | Our real teams |
 |---|---|---|---|
-| 2022 | 1632 | 1590 | 1554 |
-| 2023 | 1666 | 1638 | 1580 |
-| 2024 | 1559 | 1599 | 1622 |
-| 2025 | 1481 | 1499 | 1575 |
-| 2026 (in progress) | 1365 | 1314 | 1307 |
-| **Average** | **1541** | **1528** | **1528** |
+| 2022 | 1630 | 1590 | 1554 |
+| 2023 | 1679 | 1652 | 1580 |
+| 2024 | 1546 | 1602 | 1622 |
+| 2025 | 1470 | 1499 | 1575 |
+| 2026 (in progress) | 1384 | 1314 | 1307 |
+| **Average** | **1542** | **1531** | **1528** |
 
-From Matt's own five slots: tool 1566, ADP list 1551, **Matt's real teams 1582**.
+From Matt's own five slots: tool 1542, ADP list 1551, **Matt's real teams 1582**.
+
+Small things move these numbers. Just listing players with the same ADP in a
+different order changed the tool's average from Matt's slots from 1566 to 1542,
+so don't read anything into gaps that small.
 
 Two larger one-off tests used simulated opponents over 2018-2026, with each
 season scored by a forecast that hadn't seen it. The "±" is how far luck alone

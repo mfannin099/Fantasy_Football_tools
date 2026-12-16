@@ -1,4 +1,4 @@
-"""Draft-board spreadsheets, shared by the scripts that make one."""
+"""Spreadsheet layouts shared by the scripts."""
 
 import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
@@ -62,3 +62,15 @@ def write_board_sheet(writer, season: int, season_df: pd.DataFrame) -> None:
                 cell.fill = PatternFill("solid", fgColor=POSITION_COLORS[position])
 
     ws.freeze_panes = "B3"
+
+
+def write_table_sheet(writer, name: str, table: pd.DataFrame) -> None:
+    """A plain table with filters, a frozen header and columns that fit."""
+    table.to_excel(writer, sheet_name=name, index=False)
+    ws = writer.sheets[name]
+    ws.auto_filter.ref = ws.dimensions
+    ws.freeze_panes = "A2"
+    for col, heading in enumerate(table.columns, start=1):
+        longest = max(len(str(heading)), table[heading].astype(str).str.len().max())
+        ws.column_dimensions[get_column_letter(col)].width = min(longest + 2, 30)
+        ws.cell(row=1, column=col).font = Font(bold=True)

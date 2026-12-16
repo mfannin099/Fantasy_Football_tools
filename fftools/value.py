@@ -1,11 +1,8 @@
-"""The league's lineup, and what a player is worth compared with a free one."""
+"""What a player is worth compared with a free one."""
 
 import pandas as pd
 
-# Starters per team. The league has used this lineup every season since 2022.
-TEAMS = 12
-STARTERS = {"QB": 1, "RB": 2, "WR": 2, "TE": 1, "D/ST": 1, "K": 1}
-FLEX_POSITIONS = ["RB", "WR", "TE"]
+from fftools.league import FLEX_POSITIONS, STARTERS, TEAMS
 
 
 def replacement_points(players: pd.DataFrame) -> dict[str, float]:
@@ -30,3 +27,18 @@ def replacement_points(players: pd.DataFrame) -> dict[str, float]:
         for pos, n in used.items()
         if (ranked["position"] == pos).any()  # data may leave out K and D/ST
     }
+
+
+def above_replacement(players: pd.DataFrame, all_players: pd.DataFrame) -> pd.Series:
+    """Each player's season points minus replacement level that season.
+
+    `players` is any table with season, position and season_points, such as
+    draft picks. `all_players` is what replacement level is worked out from.
+    """
+    level = {
+        (season, position): points
+        for season, group in all_players.groupby("season")
+        for position, points in replacement_points(group).items()
+    }
+    levels = [level[key] for key in zip(players["season"], players["position"])]
+    return players["season_points"] - levels

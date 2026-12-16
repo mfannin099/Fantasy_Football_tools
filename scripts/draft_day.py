@@ -19,10 +19,10 @@ import sys
 
 from fftools.advisor import advise
 from fftools.forecast import load_season_to_draft
+from fftools.league import ROUNDS, TEAMS
 from fftools.market import name_key
-from fftools.simulate import LATE_PICKS, ROUNDS, DraftSimulator, snake_picks
+from fftools.simulate import LATE_PICKS, DraftSimulator, snake_picks
 from fftools.storage import DATA_DIR
-from fftools.value import TEAMS
 
 SAVE_PATH = DATA_DIR / "draft_day.json"
 NOBODY = -1  # a pick that doesn't affect ours: kicker, defense or unlisted
@@ -50,11 +50,11 @@ def show_advice(simulator, picks: list[int], my_picks: list[int]) -> None:
 
 def find_player(text: str, players, taken: set[int]) -> int | None:
     """The player meant by `text`, asking if there's more than one."""
-    wanted = name_key(text, "").replace(" ", "")
+    wanted = name_key(text)
     matches = [
         i
         for i, name in players["player"].items()
-        if i not in taken and wanted and wanted in name_key(name, "")
+        if i not in taken and wanted and wanted in name_key(name)
     ]
     if not matches:
         print("  Nobody left by that name. Type ? if he isn't on the list.")

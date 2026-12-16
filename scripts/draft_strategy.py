@@ -4,8 +4,8 @@ owner's picks compare with the rest of the league.
 Raw points can't be compared across positions (an ordinary QB outscores a good
 RB), so every pick is judged on two things:
   value - points above a replacement-level player at that position that season
-          (see fftools.value.replacement_points), never below 0, because a bust gets
-          dropped for someone off waivers.
+          (see fftools/value.py), never below 0, because a bust gets dropped for
+          someone off waivers.
   hit   - the player beat replacement level, i.e. was worth starting in a
           12-team league.
 
@@ -23,11 +23,12 @@ import sys
 
 import pandas as pd
 
+from fftools.league import MY_NAME
+from fftools.spreadsheets import write_table_sheet
 from fftools.storage import REPORTS_DIR, load_saved
-from fftools.value import replacement_points
+from fftools.value import above_replacement
 
 XLSX_PATH = REPORTS_DIR / "draft_strategy.xlsx"
-MY_NAME = "Matt Fannin"
 
 # Single rounds have too few picks per position to trust, so group them.
 STAGES = {"1-2": 2, "3-4": 4, "5-6": 6, "7-9": 9, "10-14": 14}
@@ -37,16 +38,8 @@ MIN_PICKS = 8  # hide averages built on fewer picks than this
 
 def add_value(history: pd.DataFrame, all_players: pd.DataFrame) -> pd.DataFrame:
     """Add stage, value, hit, and value compared with others in that round."""
-    replacement = {
-        (season, pos): points
-        for season, players in all_players.groupby("season")
-        for pos, points in replacement_points(players).items()
-    }
     picks = history.copy()
-    picks["replacement"] = [
-        replacement[key] for key in zip(picks["season"], picks["position"])
-    ]
-    above = picks["season_points"] - picks["replacement"]
+    above = above_replacement(picks, all_players)
     picks["value"] = above.clip(lower=0)
     picks["hit"] = above > 0
     picks["stage"] = pd.cut(
@@ -131,13 +124,11 @@ def main(owner: str) -> None:
         value.round(1).to_excel(writer, sheet_name="Value by round")
         hits.round(0).to_excel(writer, sheet_name="Hit rate by round")
         compare.round(1).to_excel(writer, sheet_name="Me vs league")
-        picks.round(1).to_excel(writer, sheet_name="Every pick", index=False)
         for sheet in writer.sheets.values():
             sheet.freeze_panes = "A2"
-            for column in "ABCDEFGHIJKLMNOPQ":
+            for column in "ABCDEFG":
                 sheet.column_dimensions[column].width = 16
-        every_pick = writer.sheets["Every pick"]
-        every_pick.auto_filter.ref = every_pick.dimensions
+        write_table_sheet(writer, "Every pick", picks.round(1))
     print(f"\nSaved {XLSX_PATH}")
 
 

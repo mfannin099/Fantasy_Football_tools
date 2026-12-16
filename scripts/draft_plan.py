@@ -19,9 +19,9 @@ import pandas as pd
 
 from fftools.advisor import advise
 from fftools.forecast import load_season_to_draft
-from fftools.simulate import LATE_PICKS, ROUNDS, DraftSimulator, snake_picks
+from fftools.league import ROUNDS, TEAMS
+from fftools.simulate import LATE_PICKS, DraftSimulator, snake_picks
 from fftools.storage import REPORTS_DIR
-from fftools.value import TEAMS
 
 XLSX_PATH = REPORTS_DIR / "draft_plan.xlsx"
 

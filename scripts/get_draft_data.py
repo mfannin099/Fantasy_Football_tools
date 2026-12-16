@@ -49,7 +49,9 @@ def main(requested_years: list[int]) -> None:
         sys.exit("Nothing to save.")
     DATA_DIR.mkdir(exist_ok=True)
     market = keep_other_seasons(pd.concat(frames, ignore_index=True), MARKET_CSV)
-    market.sort_values(["season", "adp"]).to_csv(MARKET_CSV, index=False)
+    # Simulated drafts depend on the row order, so always break ADP ties the same way.
+    market = market.sort_values(["season", "adp", "player_id"])
+    market.to_csv(MARKET_CSV, index=False)
     print(f"Saved {MARKET_CSV}")
 
 

@@ -15,22 +15,22 @@ Two limits to keep in mind:
   - This is hindsight, so it's a ceiling, not a plan. What repeats from year
     to year (see draft_strategy.py) is the useful part.
 
-Output: reports/optimal_draft.xlsx, one board per season.
+Output, always covering every saved season:
+  reports/optimal_draft.xlsx   one board per season
+  site_data/optimal_draft.json the same drafts, for the future website
 Run draft_history.py first; this reads the CSVs it saves.
 
-    uv run scripts/optimal_draft.py            # all seasons
-    uv run scripts/optimal_draft.py 2024 2025  # just these seasons
+    uv run scripts/optimal_draft.py
 """
-
-import sys
 
 import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
 
+from fftools.league import FLEX_POSITIONS, STARTERS, TEAMS
 from fftools.spreadsheets import write_board_sheet
-from fftools.storage import REPORTS_DIR, load_saved
-from fftools.value import FLEX_POSITIONS, STARTERS, TEAMS, replacement_points
+from fftools.storage import REPORTS_DIR, load_saved, records, save_for_site
+from fftools.value import above_replacement
 
 XLSX_PATH = REPORTS_DIR / "optimal_draft.xlsx"
 LINEUP_SIZE = sum(STARTERS.values()) + 1  # +1 for the flex
@@ -128,9 +128,7 @@ def solve_season(draft: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
     pool = players[players["position"].isin(STARTERS)].copy()
     taken_at = draft.set_index("player_id")["overall_pick"]
     pool["gone_after"] = pool["player_id"].map(taken_at).fillna(np.inf)
-    pool["above_replacement"] = pool["season_points"] - pool["position"].map(
-        replacement_points(players)
-    )
+    pool["above_replacement"] = above_replacement(pool, players)
 
     frames = []
     for _, real in draft.groupby("team_name"):
@@ -148,25 +146,49 @@ def solve_season(draft: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
-def main(requested_years: list[int]) -> None:
-    history, all_players = load_saved()
-    saved_years = sorted(int(year) for year in history["season"].unique())
-    years = requested_years or saved_years
-    # Check before opening the workbook, so a typo can't overwrite a good one.
-    missing = sorted(set(years) - set(saved_years))
-    if missing:
-        sys.exit(f"No saved data for {missing}. Seasons available: {saved_years}")
+def for_site(perfect: pd.DataFrame) -> list[dict]:
+    """Seasons, each with its 12 slots, each with its picks."""
+    picks = perfect.rename(columns={"gone_after": "really_picked_at"})
+    seasons = []
+    for (season, over), drafts in picks.groupby(["season", "season_over"]):
+        slots = drafts.drop_duplicates("slot").sort_values("slot")
+        slots = records(slots[["slot", "owner", "perfect_points", "real_points"]])
+        for slot in slots:
+            roster = drafts[drafts["slot"] == slot["slot"]]
+            slot["picks"] = records(
+                roster[
+                    [
+                        "round",
+                        "overall_pick",
+                        "player",
+                        "player_id",
+                        "position",
+                        "season_points",
+                        "starter",
+                        "really_picked_at",  # null if nobody drafted him
+                    ]
+                ]
+            )
+        seasons.append(
+            {"season": int(season), "season_over": bool(over), "slots": slots}
+        )
+    return seasons
 
-    results = []
+
+def main() -> None:
+    history, all_players = load_saved()
+    perfect = pd.concat(
+        [
+            solve_season(draft, all_players[all_players["season"] == year])
+            for year, draft in history.groupby("season")
+        ],
+        ignore_index=True,
+    )
     REPORTS_DIR.mkdir(exist_ok=True)
     with pd.ExcelWriter(XLSX_PATH, engine="openpyxl") as writer:
-        for year in years:
-            draft = history[history["season"] == year]
-            solved = solve_season(draft, all_players[all_players["season"] == year])
-            solved["season"] = year
+        for year, solved in perfect.groupby("season"):
             write_board_sheet(writer, year, solved)
-            results.append(solved)
-    perfect = pd.concat(results, ignore_index=True)
+    site_path = save_for_site("optimal_draft", for_site(perfect))
 
     print("=== Starting lineup points: perfect draft vs. what was really drafted ===")
     print("(averaged over the 12 slots; 'real' uses each team's best 9 drafted players)")
@@ -210,7 +232,8 @@ def main(requested_years: list[int]) -> None:
     print(common.drop(columns="gone_after").to_string(index=False))
 
     print(f"\nFull boards: {XLSX_PATH}")
+    print(f"For the website: {site_path}")
 
 
 if __name__ == "__main__":
-    main([int(arg) for arg in sys.argv[1:]])
+    main()
