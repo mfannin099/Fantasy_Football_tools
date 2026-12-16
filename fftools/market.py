@@ -53,7 +53,10 @@ def last_week(year: int) -> int:
 
 
 def fetch_adp(year: int) -> pd.DataFrame:
+    """Empty if this season's ADP isn't out yet."""
     response = requests.get(ADP_URL, params={"teams": 12, "year": year}, timeout=30)
+    if response.status_code == 400:  # how the site answers for a future season
+        return pd.DataFrame()
     response.raise_for_status()
     players = pd.DataFrame(response.json().get("players", []))
     if players.empty:
@@ -64,7 +67,10 @@ def fetch_adp(year: int) -> pd.DataFrame:
 
 
 def fetch_espn(year: int) -> pd.DataFrame:
-    """Every player's projection, ESPN rank and points for one season."""
+    """Every player's projection, ESPN rank and points for one season.
+
+    Empty if ESPN hasn't opened the season yet.
+    """
     player_filter = {
         "players": {
             "limit": 2500,
@@ -77,6 +83,8 @@ def fetch_espn(year: int) -> pd.DataFrame:
         headers={"x-fantasy-filter": json.dumps(player_filter)},
         timeout=60,
     )
+    if response.status_code == 404:
+        return pd.DataFrame()
     response.raise_for_status()
     rows = []
     for entry in response.json()["players"]:
@@ -119,8 +127,11 @@ def season_market(year: int) -> pd.DataFrame:
     """One row per QB, RB, WR and TE: ADP, projection, ESPN rank and points.
 
     Kickers and defenses are left out: the plan is always to take them last.
+    Empty if the season isn't open yet.
     """
     espn = fetch_espn(year)
+    if espn.empty:
+        return espn
     espn = espn[espn["position"].isin(["QB", "RB", "WR", "TE"])]
     # Two players can share a name; the better-scoring one is who got drafted.
     espn = espn.sort_values("points", ascending=False).drop_duplicates(

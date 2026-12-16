@@ -16,8 +16,11 @@ cp .env.example .env
 ```
 
 `.env` holds your ESPN session cookies (`ESPN_S2`, `ESPN_SWID`) and league info.
-It's gitignored and must never be committed — see `.env.example` for how to
-get the cookie values from a logged-in browser session.
+It's gitignored and must never be committed. [workflow.md](docs/workflow.md)
+explains where to find each value.
+
+**New here, or back after a while?** [workflow.md](docs/workflow.md) lists what to
+run, in what order, from setup through draft day.
 
 ## Draft tool
 
@@ -54,7 +57,7 @@ Spreadsheets are saved in `reports/` under the script's name.
 |---|---|
 | `scripts/` | The tools you run |
 | `fftools/` | Code the scripts share: data sources, player value, the forecast and draft simulator, spreadsheets |
-| `docs/` | Research behind the draft tool, and how well it tested |
+| `docs/` | [workflow.md](docs/workflow.md): what to run and when. [draft-research.md](docs/draft-research.md): the research behind the draft tool, and how well it tested |
 | `scratch/` | Experiments. `exploration_of_api.py` pokes at what the thinly documented `espn_api` package offers |
 | `reports/` | Spreadsheets to open (gitignored) |
 | `data/` | CSVs the scripts pass to each other; nothing to open (gitignored) |

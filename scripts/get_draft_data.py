@@ -35,6 +35,9 @@ def main(requested_years: list[int]) -> None:
     frames = []
     for year in years:
         season = season_market(year)
+        if season.empty:
+            print(f"  {year}: not published yet, skipping")
+            continue
         if saved is not None:
             season = keep_saved_projections(season, saved[saved["season"] == year])
         drafted = season["adp"].notna().sum()
@@ -42,6 +45,8 @@ def main(requested_years: list[int]) -> None:
         print(f"  {year}: {drafted} players with ADP, preseason projections: {projections}")
         frames.append(season)
 
+    if not frames:
+        sys.exit("Nothing to save.")
     DATA_DIR.mkdir(exist_ok=True)
     market = keep_other_seasons(pd.concat(frames, ignore_index=True), MARKET_CSV)
     market.sort_values(["season", "adp"]).to_csv(MARKET_CSV, index=False)
