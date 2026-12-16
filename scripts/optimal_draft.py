@@ -15,26 +15,24 @@ Two limits to keep in mind:
   - This is hindsight, so it's a ceiling, not a plan. What repeats from year
     to year (see draft_strategy.py) is the useful part.
 
-Output: scratch/output/optimal_draft.xlsx, one board per season.
+Output: reports/optimal_draft.xlsx, one board per season.
 Run draft_history.py first; this reads the CSVs it saves.
 
-    uv run scratch/optimal_draft.py            # all seasons
-    uv run scratch/optimal_draft.py 2024 2025  # just these seasons
+    uv run scripts/optimal_draft.py            # all seasons
+    uv run scripts/optimal_draft.py 2024 2025  # just these seasons
 """
 
 import sys
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy.optimize import Bounds, LinearConstraint, milp
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from fftools.spreadsheets import write_board_sheet
+from fftools.storage import REPORTS_DIR, load_saved
+from fftools.value import FLEX_POSITIONS, STARTERS, TEAMS, replacement_points
 
-from draft_history import CSV_PATH, OUTPUT_DIR, PLAYERS_PATH, write_board_sheet
-from utils import FLEX_POSITIONS, STARTERS, TEAMS, replacement_points
-
-XLSX_PATH = OUTPUT_DIR / "optimal_draft.xlsx"
+XLSX_PATH = REPORTS_DIR / "optimal_draft.xlsx"
 LINEUP_SIZE = sum(STARTERS.values()) + 1  # +1 for the flex
 
 # Bench players barely count: just enough to fill the bench sensibly without
@@ -151,10 +149,7 @@ def solve_season(draft: pd.DataFrame, players: pd.DataFrame) -> pd.DataFrame:
 
 
 def main(requested_years: list[int]) -> None:
-    if not (CSV_PATH.exists() and PLAYERS_PATH.exists()):
-        sys.exit("No saved data yet - run `uv run scratch/draft_history.py` first.")
-    history = pd.read_csv(CSV_PATH)
-    all_players = pd.read_csv(PLAYERS_PATH)
+    history, all_players = load_saved()
     saved_years = sorted(int(year) for year in history["season"].unique())
     years = requested_years or saved_years
     # Check before opening the workbook, so a typo can't overwrite a good one.
@@ -163,6 +158,7 @@ def main(requested_years: list[int]) -> None:
         sys.exit(f"No saved data for {missing}. Seasons available: {saved_years}")
 
     results = []
+    REPORTS_DIR.mkdir(exist_ok=True)
     with pd.ExcelWriter(XLSX_PATH, engine="openpyxl") as writer:
         for year in years:
             draft = history[history["season"] == year]

@@ -4,7 +4,7 @@ owner's picks compare with the rest of the league.
 Raw points can't be compared across positions (an ordinary QB outscores a good
 RB), so every pick is judged on two things:
   value - points above a replacement-level player at that position that season
-          (see utils.replacement_points), never below 0, because a bust gets
+          (see fftools.value.replacement_points), never below 0, because a bust gets
           dropped for someone off waivers.
   hit   - the player beat replacement level, i.e. was worth starting in a
           12-team league.
@@ -12,24 +12,21 @@ RB), so every pick is judged on two things:
 A season still in progress counts with the points scored so far, so its values
 run a little low.
 
-Output: the tables below, plus scratch/output/draft_strategy.xlsx with every
+Output: the tables below, plus reports/draft_strategy.xlsx with every
 pick's value. Run draft_history.py first; this reads the CSVs it saves.
 
-    uv run scratch/draft_strategy.py                     # MY_NAME vs the league
-    uv run scratch/draft_strategy.py "Seth Quimzon"      # someone else
+    uv run scripts/draft_strategy.py                     # MY_NAME vs the league
+    uv run scripts/draft_strategy.py "Matt Fannin"       # or name any owner
 """
 
 import sys
-from pathlib import Path
 
 import pandas as pd
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from fftools.storage import REPORTS_DIR, load_saved
+from fftools.value import replacement_points
 
-from draft_history import CSV_PATH, OUTPUT_DIR, PLAYERS_PATH
-from utils import replacement_points
-
-XLSX_PATH = OUTPUT_DIR / "draft_strategy.xlsx"
+XLSX_PATH = REPORTS_DIR / "draft_strategy.xlsx"
 MY_NAME = "Matt Fannin"
 
 # Single rounds have too few picks per position to trust, so group them.
@@ -76,9 +73,7 @@ def show(table: pd.DataFrame, title: str, note: str = "") -> None:
 
 
 def main(owner: str) -> None:
-    if not (CSV_PATH.exists() and PLAYERS_PATH.exists()):
-        sys.exit("No saved data yet - run `uv run scratch/draft_history.py` first.")
-    picks = add_value(pd.read_csv(CSV_PATH), pd.read_csv(PLAYERS_PATH))
+    picks = add_value(*load_saved())
     mine = picks[picks["owner"] == owner]
     if mine.empty:
         sys.exit(f"No picks by {owner!r}. Owners: {sorted(picks['owner'].unique())}")
@@ -131,6 +126,7 @@ def main(owner: str) -> None:
     print(f"\n=== {owner}: worst picks for the round ===")
     print(ranked.tail(5).iloc[::-1].to_string(index=False))
 
+    REPORTS_DIR.mkdir(exist_ok=True)
     with pd.ExcelWriter(XLSX_PATH, engine="openpyxl") as writer:
         value.round(1).to_excel(writer, sheet_name="Value by round")
         hits.round(0).to_excel(writer, sheet_name="Hit rate by round")

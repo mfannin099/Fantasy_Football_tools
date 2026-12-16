@@ -10,3 +10,12 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "scipy>=1.18.1",
 ]
+
+# Installs fftools/ into the project's environment, so the scripts can import it.
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "fftools"
+module-root = ""

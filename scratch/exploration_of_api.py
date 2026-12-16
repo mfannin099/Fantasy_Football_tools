@@ -3,16 +3,11 @@
 The eventual goal is a model that predicts who's worth drafting next year.
 This checks whether the two inputs that needs - season points per player,
 and draft history (round/pick/team/bid) - are actually available from the
-API. The connection and DataFrame-shaping logic live in utils.py at the
-project root so other scripts/notebooks can reuse them.
+API. The connection and DataFrame-shaping logic live in fftools/espn.py so
+other scripts/notebooks can reuse them.
 """
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from utils import connect, draft_value_df, rostered_players_df
+from fftools.espn import connect, draft_value_df, rostered_players_df
 
 
 def main():

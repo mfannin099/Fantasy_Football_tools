@@ -34,4 +34,6 @@ scratch/*.png
 # Jupyter
 .ipynb_checkpoints/
 
-scratch/output/
+# Generated files. They hold league members' names, so never commit them.
+/data/
+/reports/

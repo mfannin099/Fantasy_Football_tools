@@ -21,27 +21,26 @@ get the cookie values from a logged-in browser session.
 
 ## Usage
 
-```bash
-uv run scratch/exploration_of_api.py
-```
-
-This connects to your league and pulls two things into pandas DataFrames:
-rostered players' season points, and draft history (round/pick/team/bid)
-enriched with each drafted player's season totals. It's the groundwork for
-a model that predicts who's worth drafting next year - draft capital spent
-vs. points actually scored.
-
-## Scratch
-
-`scratch/exploration_of_api.py` is exploratory work against the `espn_api`
-package, whose own docs are thin - it's for poking at what data is
-actually available before building anything on top of it.
-
-The draft scripts build on each other, so run `draft_history.py` first. Each
-one saves a spreadsheet to `scratch/output/` (gitignored):
+Run `draft_history.py` first; the other two read what it saves.
 
 | Script | What it does |
 |---|---|
-| `scratch/draft_history.py` | Pulls every draft since 2022, plus season points for every NFL player |
-| `scratch/optimal_draft.py` | Finds the best possible draft in hindsight from each of the 12 slots |
-| `scratch/draft_strategy.py` | Shows what paid off by round and position, and compares one owner with the league |
+| `uv run scripts/draft_history.py` | Pulls every draft since 2022, plus season points for every NFL player |
+| `uv run scripts/optimal_draft.py` | Finds the best possible draft in hindsight from each of the 12 slots |
+| `uv run scripts/draft_strategy.py` | Shows what paid off by round and position, and compares one owner with the league |
+
+Each one saves a spreadsheet of the same name in `reports/`.
+
+## Layout
+
+| Folder | What's in it |
+|---|---|
+| `scripts/` | The tools you run |
+| `fftools/` | Code the scripts share: ESPN connection, player value, spreadsheets, file locations |
+| `docs/` | Research and plans. Start with [draft-research.md](docs/draft-research.md), the basis for the 2027 draft tool |
+| `scratch/` | Experiments. `exploration_of_api.py` pokes at what the thinly documented `espn_api` package offers |
+| `reports/` | Spreadsheets to open (gitignored) |
+| `data/` | CSVs the scripts pass to each other; nothing to open (gitignored) |
+
+`reports/` and `data/` contain league members' names, so they must never be
+committed. Use Matt's name in any example in the code or docs.
