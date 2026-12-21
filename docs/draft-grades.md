@@ -29,10 +29,20 @@ They're separate because a good decision can still turn out badly.
 
 ## How the optimal draft works
 
-One team drafts knowing how the season turned out, while the other 11 make the
-picks they really made. It can take anyone not yet picked, including players
-nobody drafted, and aims for the starting lineup with the most season points.
-Every team is solved on its own, so the same player can be in several optimal
+One team redrafts knowing how the season turned out, while the other 11 make
+the picks they really made. It aims for the starting lineup with the most
+season points. At each of its picks a player counts as an option if:
+
+- he was still on the board in the real draft, and
+- his ADP rank is no more than one round (12 picks) after the pick, so it
+  wouldn't have been a wild reach. Players who fell past their ADP count too.
+
+Players with no ADP count only in the last round. Kickers and defenses have no
+ADP limit. The player the team really took is always an option at that pick,
+so the optimal draft is never worse than the real one.
+
+The result is `optimal_pick` in `3_draft_picks.csv`, one per real pick. Every
+team is solved on its own, so the same player can be in several optimal
 drafts. It's a ceiling, not something anyone could have planned.
 
 ## What it shows so far

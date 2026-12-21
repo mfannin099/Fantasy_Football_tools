@@ -41,7 +41,7 @@ open:
 
 | File | One row per | What's in it |
 |---|---|---|
-| `output/3_draft_picks.csv` | pick | Each real pick, with the optimal pick for that spot on the row below: year, team, player, ADP, projected and actual points |
+| `output/3_draft_picks.csv` | pick | Each real pick (year, team, player, ADP, projected and actual points), with the optimal pick at that spot beside it |
 | `output/3_draft_grades.csv` | team and year | Grades, and lineup points compared with the optimal draft |
 | `output/4_team_drafts.csv` | team and year | Opening picks, strategies (Zero RB, Late QB...), when each position was first taken, and results |
 | `output/4_owner_profiles.csv` | owner with 2+ seasons | Habits, results, and a one-line summary |

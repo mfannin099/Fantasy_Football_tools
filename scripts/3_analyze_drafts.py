@@ -2,8 +2,8 @@
 
   output/3_draft_grades.csv  one row per team and season: its grades, and its
                              lineup points compared with its optimal draft
-  output/3_draft_picks.csv   one row per pick, for both the actual drafts and
-                             the optimal ones (see the `draft` column)
+  output/3_draft_picks.csv   one row per pick: who the team took, and beside it
+                             the optimal pick at that spot (fftools/optimal.py)
 
 docs/data-dictionary.md explains every column. Needs step 1 first.
 
@@ -29,7 +29,6 @@ from fftools.paths import (
 TEAM = ["season", "team_name"]
 PICK_COLUMNS = [
     "season",
-    "draft",
     "owner",
     "team_name",
     "slot",
@@ -44,6 +43,9 @@ PICK_COLUMNS = [
     "in_best_lineup",
     "adp_gain",
     "result_gain",
+    "optimal_pick",
+    "optimal_position",
+    "optimal_points",
 ]
 GRADE_COLUMNS = [
     "season",
@@ -65,12 +67,8 @@ GRADE_COLUMNS = [
 def all_picks(
     drafts: pd.DataFrame, player_points: pd.DataFrame, adp: pd.DataFrame
 ) -> pd.DataFrame:
-    """Every pick of the actual and the optimal drafts, side by side."""
-    optimal = optimal_drafts(drafts, player_points)
-    picks = pd.concat(
-        [drafts.assign(draft="actual"), optimal.assign(draft="optimal")],
-        ignore_index=True,
-    )
+    """Every real pick, with the optimal pick at that spot beside it."""
+    picks = drafts.copy()
     picks["slot"] = picks.groupby(TEAM)["overall_pick"].transform("min")
     picks = picks.merge(
         adp[["season", "player_id", "adp", "adp_rank", "projected_points"]],
@@ -78,23 +76,38 @@ def all_picks(
         how="left",
     )
     picks["in_best_lineup"] = False
-    for _, roster in picks.groupby(["draft", *TEAM]):
+    for _, roster in picks.groupby(TEAM):
         picks.loc[roster.index, "in_best_lineup"] = best_lineup(roster)
     picks = add_gains(picks, player_points, adp)
-    return picks.sort_values(["season", "overall_pick", "draft"])
+    optimal = optimal_drafts(drafts, player_points, adp)
+    picks = picks.merge(optimal, on=[*TEAM, "overall_pick"], how="left")
+    return picks.sort_values(["season", "overall_pick"])
+
+
+def lineup_points(picks: pd.DataFrame) -> pd.DataFrame:
+    """Best-lineup points of each team's real and optimal rosters."""
+    rows = {}
+    for team, roster in picks.groupby(TEAM):
+        real = roster[roster["in_best_lineup"]]["actual_points"].sum()
+        optimal = roster[["optimal_position", "optimal_points"]].set_axis(
+            ["position", "actual_points"], axis=1
+        )
+        rows[team] = {
+            "actual_lineup_points": real,
+            "optimal_lineup_points": optimal["actual_points"][
+                best_lineup(optimal)
+            ].sum(),
+        }
+    return pd.DataFrame.from_dict(rows, orient="index").rename_axis(TEAM)
 
 
 def all_grades(picks: pd.DataFrame, adp: pd.DataFrame) -> pd.DataFrame:
     """One row per team and season, best ADP grade first."""
-    actual = picks[picks["draft"] == "actual"]
-    lineups = picks[picks["in_best_lineup"]].pivot_table(
-        index=TEAM, columns="draft", values="actual_points", aggfunc="sum"
-    )
     return (
-        actual[[*TEAM, "owner", "slot"]]
+        picks[[*TEAM, "owner", "slot"]]
         .drop_duplicates()
-        .join(grade_teams(actual), on=TEAM)
-        .join(lineups.add_suffix("_lineup_points"), on=TEAM)
+        .join(grade_teams(picks), on=TEAM)
+        .join(lineup_points(picks), on=TEAM)
         .merge(adp[["season", "season_over"]].drop_duplicates(), on="season")
         .sort_values(["season", "adp_place"])
     )
