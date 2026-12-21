@@ -1,8 +1,9 @@
-"""Where files are saved, in the order the steps make them.
+"""Where files are saved. Each file starts with the number of the step that
+makes it.
 
-  data/    downloads: league_* from our ESPN league, adp_and_projections from
-           public sites. Steps 1 and 2 write here
-  output/  the finished analysis from step 3, for you to open
+  data/    downloads from steps 1 and 2: *_league_* from our ESPN league,
+           1_adp_and_projections from public sites
+  output/  the finished analysis from steps 3 and 4, for you to open
 
 Both are gitignored: they hold league members' names.
 """
@@ -14,13 +15,18 @@ DATA_DIR = ROOT / "data"
 OUTPUT_DIR = ROOT / "output"
 
 # Step 1: scripts/1_get_data.py
-LEAGUE_DRAFTS_CSV = DATA_DIR / "league_drafts.csv"
-PLAYER_POINTS_CSV = DATA_DIR / "league_player_points.csv"
-ADP_CSV = DATA_DIR / "adp_and_projections.csv"
+LEAGUE_DRAFTS_CSV = DATA_DIR / "1_league_drafts.csv"
+PLAYER_POINTS_CSV = DATA_DIR / "1_league_player_points.csv"
+ADP_CSV = DATA_DIR / "1_adp_and_projections.csv"
 
 # Step 2: scripts/2_get_standings.py
-STANDINGS_CSV = DATA_DIR / "league_standings.csv"
+STANDINGS_CSV = DATA_DIR / "2_league_standings.csv"
 
 # Step 3: scripts/3_analyze_drafts.py
-PICKS_CSV = OUTPUT_DIR / "draft_picks.csv"
-GRADES_CSV = OUTPUT_DIR / "draft_grades.csv"
+PICKS_CSV = OUTPUT_DIR / "3_draft_picks.csv"
+GRADES_CSV = OUTPUT_DIR / "3_draft_grades.csv"
+
+# Step 4: scripts/4_league_tendencies.py
+BY_ROUND_CSV = OUTPUT_DIR / "4_league_by_round.csv"
+TEAM_DRAFTS_CSV = OUTPUT_DIR / "4_team_drafts.csv"
+PROFILES_CSV = OUTPUT_DIR / "4_owner_profiles.csv"

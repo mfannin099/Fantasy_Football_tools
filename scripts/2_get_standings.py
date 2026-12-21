@@ -1,10 +1,10 @@
-"""Step 2 of 3: download every season's league standings.
+"""Step 2 of 4: download every season's league standings.
 
-  data/league_standings.csv  one row per team per season: record, points and
-                             where it finished. Join it to the drafts on
-                             season and owner.
+  data/2_league_standings.csv  one row per team per season: record, points
+                               and where it finished. Join it to the drafts
+                               on season and owner.
 
-Nothing else reads this yet; it's here to join in later. Rerun it once the
+Step 4 joins it to the drafts. Rerun it once the
 playoffs end.
 
     uv run scripts/2_get_standings.py    # a few seconds

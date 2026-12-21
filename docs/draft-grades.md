@@ -2,7 +2,7 @@
 
 ## Columns
 
-### `output/draft_picks.csv`
+### `output/3_draft_picks.csv`
 
 Made by step 3, `scripts/3_analyze_drafts.py`. Every pick appears twice, once
 for each `draft`: who the team really took, then on the next row who it should
@@ -24,7 +24,7 @@ have taken with that pick. Filter on `draft` before adding anything up.
 | `adp_gain` | Value gained (or lost) against ADP, in points. Above 0 is a bargain, below 0 a reach |
 | `result_gain` | How much more (or less) he returned than the pick normally does, in points |
 
-### `output/draft_grades.csv`
+### `output/3_draft_grades.csv`
 
 Also made by step 3. One row per team and season.
 

@@ -1,9 +1,9 @@
-"""Step 3 of 3: grade every draft, find the optimal ones, and save it all as CSVs.
+"""Step 3 of 4: grade every draft, find the optimal ones, and save it all as CSVs.
 
-  output/draft_grades.csv  one row per team and season: its grades, and its
-                           lineup points compared with its optimal draft
-  output/draft_picks.csv   one row per pick, for both the actual drafts and the
-                           optimal ones (see the `draft` column)
+  output/3_draft_grades.csv  one row per team and season: its grades, and its
+                             lineup points compared with its optimal draft
+  output/3_draft_picks.csv   one row per pick, for both the actual drafts and
+                             the optimal ones (see the `draft` column)
 
 docs/draft-grades.md explains every column. Needs step 1 first.
 
@@ -120,7 +120,8 @@ def main() -> None:
     OUTPUT_DIR.mkdir(exist_ok=True)
     grades[GRADE_COLUMNS].round(2).to_csv(GRADES_CSV, index=False)
     picks[PICK_COLUMNS].round(2).to_csv(PICKS_CSV, index=False)
-    print("\nSaved output/draft_grades.csv and output/draft_picks.csv")
+    print("\nSaved output/3_draft_grades.csv and output/3_draft_picks.csv")
+    print("Next: uv run scripts/4_league_tendencies.py")
 
 
 if __name__ == "__main__":

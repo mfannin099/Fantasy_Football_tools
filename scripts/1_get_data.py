@@ -1,8 +1,9 @@
-"""Step 1 of 3: download everything the draft analysis needs.
+"""Step 1 of 4: download everything the draft analysis needs.
 
-  data/league_drafts.csv         every pick in every draft our league has had
-  data/league_player_points.csv  season points for every NFL player, drafted or not
-  data/adp_and_projections.csv   ADP, projected and actual points since 2018
+  data/1_league_drafts.csv          every pick in every draft our league has had
+  data/1_league_player_points.csv   season points for every NFL player, drafted
+                                    or not
+  data/1_adp_and_projections.csv    ADP, projected and actual points since 2018
 
 Run it right before each draft too: ESPN overwrites its preseason projections
 once games start. Good ones saved here earlier are kept.
