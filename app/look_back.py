@@ -1,12 +1,11 @@
 """Look back: how every draft went, and where seasons were won.
 
-Reads steps 1-4: player points from step 1, standings from step 2, grades and
-picks from step 3, owner habits from step 4.
+Reads steps 2-4: standings from step 2, grades and picks from step 3, owner
+habits from step 4.
 
-Picks are judged in points above replacement (what a free pickup at the
-position scored), not raw points, so positions compare fairly: against raw
-points, 79% of QBs taken in rounds 1-12 beat their round's median, because
-even a waiver-wire QB scores a lot.
+Each pick is compared with the median season points of the 12 picks in its
+round that year. QBs score more than other positions, so in the middle rounds
+most QBs beat their round's median (79% in rounds 1-12, 2022-2025).
 """
 
 import pandas as pd
@@ -15,14 +14,12 @@ import streamlit as st
 from scipy.stats import spearmanr
 
 from fftools import paths
-from fftools.lineup import above_replacement
 
 ME = "Matt Fannin"
 EARLY_ROUNDS = 3  # step 5: value gained in these rounds goes with winning
 NEEDED = [
     paths.GRADES_CSV,
     paths.PICKS_CSV,
-    paths.PLAYER_POINTS_CSV,
     paths.STANDINGS_CSV,
     paths.PROFILES_CSV,
 ]
@@ -53,15 +50,14 @@ def palette() -> dict[str, str]:
 def load(stamps: tuple[float, ...]) -> dict[str, pd.DataFrame]:
     """The files this page reads. `stamps` reloads them when a step reruns."""
     picks = pd.read_csv(paths.PICKS_CSV)
-    everyone = pd.read_csv(paths.PLAYER_POINTS_CSV)
-    # 0 at worst: a player below replacement gets dropped for a free pickup.
-    picks["value"] = above_replacement(picks, everyone).clip(lower=0).to_numpy()
-    in_round = picks.groupby(["season", "round"])["value"]
+    in_round = picks.groupby(["season", "round"])["actual_points"]
     picks["round_median"] = in_round.transform("median")
-    picks["vs_round"] = picks["value"] - picks["round_median"]
-    best = picks.loc[in_round.idxmax(), ["season", "round", "player", "value"]]
+    picks["vs_round"] = picks["actual_points"] - picks["round_median"]
+    best = picks.loc[in_round.idxmax(), ["season", "round", "player", "actual_points"]]
     picks = picks.merge(
-        best.rename(columns={"player": "round_best", "value": "round_best_value"}),
+        best.rename(
+            columns={"player": "round_best", "actual_points": "round_best_points"}
+        ),
         on=["season", "round"],
     )
     return {
@@ -167,18 +163,18 @@ def picks_chart(mine: pd.DataFrame, c: dict) -> go.Figure:
     fig = go.Figure()
     fig.add_bar(
         x=rounds,
-        y=mine["value"],
+        y=mine["actual_points"],
         name="Your pick",
         marker_color=c["you"],
         customdata=mine[
-            ["player", "position", "overall_pick", "actual_points", "round_median"]
-            + ["vs_round", "round_best", "round_best_value"]
+            ["player", "position", "overall_pick", "round_median", "vs_round"]
+            + ["round_best", "round_best_points"]
         ],
         hovertemplate=(
             "<b>%{customdata[0]}</b> (%{customdata[1]}), pick %{customdata[2]}<br>"
-            "%{customdata[3]:.0f} points, %{y:.0f} above replacement<br>"
-            "Round median: %{customdata[4]:.0f} (%{customdata[5]:+.0f})<br>"
-            "Best in the round: %{customdata[6]}, %{customdata[7]:.0f}"
+            "%{y:.0f} points<br>"
+            "Round median: %{customdata[3]:.0f} (%{customdata[4]:+.0f})<br>"
+            "Best in the round: %{customdata[5]}, %{customdata[6]:.0f}"
             "<extra></extra>"
         ),
     )
@@ -192,7 +188,7 @@ def picks_chart(mine: pd.DataFrame, c: dict) -> go.Figure:
             "size": 26,
             "line": {"color": c["median"], "width": 3},
         },
-        hovertemplate="Round median: %{y:.0f} above replacement<extra></extra>",
+        hovertemplate="Round median: %{y:.0f} points<extra></extra>",
     )
     fig.add_vrect(
         x0=-0.5,
@@ -209,7 +205,7 @@ def picks_chart(mine: pd.DataFrame, c: dict) -> go.Figure:
         barcornerradius=4,
         margin={"t": 40, "b": 10, "l": 10, "r": 10},
         legend={"orientation": "h", "y": 1.1, "x": 0},
-        yaxis_title="Points above replacement",
+        yaxis_title="Season points",
     )
     return fig
 
@@ -343,7 +339,6 @@ else:
                 "Pos": mine["position"],
                 "Picks before ADP": mine["adp_rank"] - mine["overall_pick"],
                 "Points": mine["actual_points"],
-                "Above replacement": mine["value"],
                 "Round median": mine["round_median"],
                 "Vs round": mine["vs_round"],
                 "Best in the round": mine["round_best"],
@@ -355,16 +350,14 @@ else:
         column_config={
             "Picks before ADP": st.column_config.NumberColumn(format="%+d"),
             "Points": st.column_config.NumberColumn(format="%.0f"),
-            "Above replacement": st.column_config.NumberColumn(format="%.0f"),
             "Round median": st.column_config.NumberColumn(format="%.0f"),
             "Vs round": st.column_config.NumberColumn(format="%+.0f"),
         },
     )
     st.caption(
-        "Above replacement: points beyond what a free pickup at his position "
-        "scored, 0 at worst. Raw points would flatter QBs, since even a waiver QB "
-        "scores a lot. Round median: the middle of the 12 picks in that round of "
-        "our draft. Picks before ADP: above 0 is a reach, below 0 a wait. "
+        "Round median: the median season points of the 12 picks in that round of "
+        "our draft. QBs score more than other positions, so most QBs beat their "
+        "round's median. Picks before ADP: above 0 is a reach, below 0 a wait. "
         "Hindsight pick: who the league-wide hindsight redraft took at this spot."
     )
 
