@@ -1,1 +1,1 @@
-"""Shared code for the scripts in scripts/ and scratch/."""
+"""Shared code for the numbered steps in scripts/."""

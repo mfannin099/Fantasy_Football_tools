@@ -20,8 +20,8 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import curve_fit
 
+from fftools.adp_projections import last_week
 from fftools.lineup import above_replacement
-from fftools.market import last_week
 
 AVERAGE_SCORE = 5.5
 POINTS_PER_DEVIATION = 2
@@ -36,8 +36,8 @@ class PickValue:
     A falling curve fitted to the players at each ADP rank in finished seasons.
     """
 
-    def __init__(self, market: pd.DataFrame):
-        finished = market[market["season_over"]]
+    def __init__(self, adp: pd.DataFrame):
+        finished = adp[adp["season_over"]]
         players = finished.dropna(subset=["adp_rank"]).fillna({"actual_points": 0})
         # ESPN's public scoring only matches our league's for these.
         players = players[players["position"].isin(["QB", "RB", "WR", "TE"])]
@@ -57,19 +57,17 @@ class PickValue:
 
 
 def add_gains(
-    picks: pd.DataFrame, all_players: pd.DataFrame, market: pd.DataFrame
+    picks: pd.DataFrame, player_points: pd.DataFrame, adp: pd.DataFrame
 ) -> pd.DataFrame:
     """Add how each pick compared with ADP, and how it turned out."""
-    worth = PickValue(market)
+    worth = PickValue(adp)
     pick_worth = worth(picks["overall_pick"])
     # Someone with no ADP went after everyone who has one.
-    end_of_list = picks["season"].map(market.groupby("season")["adp_rank"].max()) + 1
+    end_of_list = picks["season"].map(adp.groupby("season")["adp_rank"].max()) + 1
     adp_worth = worth(picks["adp_rank"].fillna(end_of_list))
     # Never below 0: a bust gets dropped for someone off waivers.
-    value = above_replacement(picks, all_players).clip(lower=0)
-    return picks.assign(
-        adp_gain=adp_worth - pick_worth, result_gain=value - pick_worth
-    )
+    value = above_replacement(picks, player_points).clip(lower=0)
+    return picks.assign(adp_gain=adp_worth - pick_worth, result_gain=value - pick_worth)
 
 
 def scores(gains: pd.Series) -> pd.Series:

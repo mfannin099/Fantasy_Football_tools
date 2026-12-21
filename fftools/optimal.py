@@ -86,13 +86,13 @@ def best_roster(pool: pd.DataFrame, my_picks: list[int]) -> pd.DataFrame:
     return roster.sort_values(["gone_after", "actual_points"], ascending=[True, False])
 
 
-def optimal_drafts(history: pd.DataFrame, all_players: pd.DataFrame) -> pd.DataFrame:
-    """Every team's optimal draft, every season: the same rows as `history`, but
+def optimal_drafts(drafts: pd.DataFrame, player_points: pd.DataFrame) -> pd.DataFrame:
+    """Every team's optimal draft, every season: the same rows as `drafts`, but
     with the players they should have taken."""
     player_columns = ["player_id", "player", "position", "actual_points"]
-    drafts = []
-    for season, draft in history.groupby("season"):
-        players = all_players[all_players["season"] == season]
+    solved = []
+    for season, draft in drafts.groupby("season"):
+        players = player_points[player_points["season"] == season]
         pool = players[players["position"].isin(STARTERS)].copy()
         taken_at = draft.set_index("player_id")["overall_pick"]
         pool["gone_after"] = pool["player_id"].map(taken_at).fillna(np.inf)
@@ -102,6 +102,6 @@ def optimal_drafts(history: pd.DataFrame, all_players: pd.DataFrame) -> pd.DataF
             roster = best_roster(pool, real["overall_pick"].tolist())
             best = real.copy()
             best[player_columns] = roster[player_columns].to_numpy()
-            drafts.append(best)
-    optimal = pd.concat(drafts, ignore_index=True)
+            solved.append(best)
+    optimal = pd.concat(solved, ignore_index=True)
     return optimal.astype({"player_id": int, "actual_points": float})

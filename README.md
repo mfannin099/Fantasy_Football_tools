@@ -8,45 +8,42 @@ D/ST and K.
 
 ## Run it
 
+Run the steps in order. Each one ends by naming the next.
+
 ```bash
-uv run scripts/get_data.py
+uv run scripts/1_get_data.py
 ```
 
 ```bash
-uv run scripts/analyze_drafts.py
+uv run scripts/2_get_standings.py
 ```
 
-| Step | What it does | Time |
-|---|---|---|
-| 1. `get_data.py` | Downloads every draft from ESPN, every player's points, ADP and projections | under a minute |
-| 2. `analyze_drafts.py` | Grades each draft, finds the optimal ones, saves the CSVs | a few seconds |
+```bash
+uv run scripts/3_analyze_drafts.py
+```
 
-Then open:
+| Step | What it does | Saves | Time |
+|---|---|---|---|
+| 1. `1_get_data.py` | Downloads every draft, every player's points, ADP and projections | `data/league_drafts.csv`, `data/league_player_points.csv`, `data/adp_and_projections.csv` | under a minute |
+| 2. `2_get_standings.py` | Downloads every season's standings. Nothing reads them yet: they're kept apart, to join in later | `data/league_standings.csv` | a few seconds |
+| 3. `3_analyze_drafts.py` | Grades each draft and finds the optimal ones, from step 1's files | `output/draft_grades.csv`, `output/draft_picks.csv` | a few seconds |
+
+`data/` holds the downloads: `league_*` files come from our ESPN league,
+`adp_and_projections.csv` from public sites. `output/` holds the results to
+open:
 
 | File | One row per | What's in it |
 |---|---|---|
-| `output/draft_picks.csv` | pick | Actual **and** optimal drafts: year, team, player, ADP, projected and actual points |
+| `output/draft_picks.csv` | pick | Each real pick, with the optimal pick for that spot on the row below: year, team, player, ADP, projected and actual points |
 | `output/draft_grades.csv` | team and year | Grades, and lineup points compared with the optimal draft |
+| `data/league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |
 
 [docs/draft-grades.md](docs/draft-grades.md) explains every column and how the
-grades work.
+grades work. To join files, use `season` and `owner`: team names change.
 
-**When to rerun both:** right before each draft, because ESPN overwrites its
-preseason projections once games start, and after week 17, for final results.
-
-### Standings
-
-Kept apart from the draft analysis, to join in later:
-
-```bash
-uv run scripts/get_standings.py
-```
-
-It saves `data/standings.csv`, one row per team and year: `wins`, `losses`,
-`ties`, `points_for` and `points_against` (regular season),
-`regular_season_place`, `made_playoffs` and `final_place` (1 = champion; blank
-until the season is over). Join it to the drafts on `season` and `owner`,
-because team names change. Rerun it once the playoffs end.
+**When to rerun:** steps 1 and 3 right before each draft, because ESPN
+overwrites its preseason projections once games start. All three after the
+playoffs end, for final results.
 
 ## Setup
 
@@ -75,13 +72,13 @@ access is denied, they've probably expired: copy fresh ones.
 
 | File | What it does |
 |---|---|
-| `scripts/` | The commands above |
-| `fftools/espn.py` | Our league's drafts, player points and standings |
-| `fftools/market.py` | ADP and projections, matched to ESPN's players |
+| `scripts/` | The three steps above, numbered in the order to run them |
+| `fftools/league_data.py` | Our league's drafts, player points and standings (step 1 and 2) |
+| `fftools/adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) |
 | `fftools/lineup.py` | League rules, best lineup, and what a player is worth. Edit this if the rules change |
-| `fftools/grades.py` | Draft grades |
-| `fftools/optimal.py` | Optimal drafts |
-| `fftools/storage.py` | Where files are saved |
+| `fftools/grades.py` | Draft grades (step 3) |
+| `fftools/optimal.py` | Optimal drafts (step 3) |
+| `fftools/paths.py` | Every file's name and folder |
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're
 gitignored and must never be committed. Use Matt's name in any example.

@@ -47,7 +47,7 @@ def fantasy_season_points(player, league: League) -> float:
     return round(player.total_points - late, 2)
 
 
-def all_players_df(league: League) -> pd.DataFrame:
+def player_points_df(league: League) -> pd.DataFrame:
     """Season points for every NFL player ESPN has a card for that year,
     including players nobody in the league drafted."""
     # player_map is two-way (id -> name and name -> id); keep just the ids.
@@ -70,7 +70,7 @@ def all_players_df(league: League) -> pd.DataFrame:
 
 def season_draft_df(league: League, players: pd.DataFrame) -> pd.DataFrame:
     """One row per pick in the league's draft that season. `players` is that
-    season's all_players_df, for their positions and points."""
+    season's player_points_df, for their positions and points."""
     team_count = league.settings.team_count
     picks = pd.DataFrame(
         [

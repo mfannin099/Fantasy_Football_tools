@@ -1,13 +1,13 @@
-"""Step 2: grade every draft, find the optimal ones, and save it all as CSVs.
+"""Step 3 of 3: grade every draft, find the optimal ones, and save it all as CSVs.
 
   output/draft_grades.csv  one row per team and season: its grades, and its
                            lineup points compared with its optimal draft
   output/draft_picks.csv   one row per pick, for both the actual drafts and the
                            optimal ones (see the `draft` column)
 
-docs/draft-grades.md explains every column. Run get_data.py first.
+docs/draft-grades.md explains every column. Needs step 1 first.
 
-    uv run scripts/analyze_drafts.py    # a few seconds
+    uv run scripts/3_analyze_drafts.py    # a few seconds
 """
 
 import sys
@@ -17,13 +17,13 @@ import pandas as pd
 from fftools.grades import add_gains, grade_teams
 from fftools.lineup import best_lineup
 from fftools.optimal import optimal_drafts
-from fftools.storage import (
-    DRAFTS_CSV,
+from fftools.paths import (
+    ADP_CSV,
     GRADES_CSV,
-    MARKET_CSV,
+    LEAGUE_DRAFTS_CSV,
     OUTPUT_DIR,
     PICKS_CSV,
-    PLAYERS_CSV,
+    PLAYER_POINTS_CSV,
 )
 
 TEAM = ["season", "team_name"]
@@ -63,27 +63,28 @@ GRADE_COLUMNS = [
 
 
 def all_picks(
-    history: pd.DataFrame, all_players: pd.DataFrame, market: pd.DataFrame
+    drafts: pd.DataFrame, player_points: pd.DataFrame, adp: pd.DataFrame
 ) -> pd.DataFrame:
-    """Every pick of the actual and the optimal drafts."""
-    optimal = optimal_drafts(history, all_players)
+    """Every pick of the actual and the optimal drafts, side by side."""
+    optimal = optimal_drafts(drafts, player_points)
     picks = pd.concat(
-        [history.assign(draft="actual"), optimal.assign(draft="optimal")],
+        [drafts.assign(draft="actual"), optimal.assign(draft="optimal")],
         ignore_index=True,
     )
     picks["slot"] = picks.groupby(TEAM)["overall_pick"].transform("min")
     picks = picks.merge(
-        market[["season", "player_id", "adp", "adp_rank", "projected_points"]],
+        adp[["season", "player_id", "adp", "adp_rank", "projected_points"]],
         on=["season", "player_id"],
         how="left",
     )
     picks["in_best_lineup"] = False
     for _, roster in picks.groupby(["draft", *TEAM]):
         picks.loc[roster.index, "in_best_lineup"] = best_lineup(roster)
-    return add_gains(picks, all_players, market)
+    picks = add_gains(picks, player_points, adp)
+    return picks.sort_values(["season", "overall_pick", "draft"])
 
 
-def all_grades(picks: pd.DataFrame, market: pd.DataFrame) -> pd.DataFrame:
+def all_grades(picks: pd.DataFrame, adp: pd.DataFrame) -> pd.DataFrame:
     """One row per team and season, best ADP grade first."""
     actual = picks[picks["draft"] == "actual"]
     lineups = picks[picks["in_best_lineup"]].pivot_table(
@@ -94,20 +95,20 @@ def all_grades(picks: pd.DataFrame, market: pd.DataFrame) -> pd.DataFrame:
         .drop_duplicates()
         .join(grade_teams(actual), on=TEAM)
         .join(lineups.add_suffix("_lineup_points"), on=TEAM)
-        .merge(market[["season", "season_over"]].drop_duplicates(), on="season")
+        .merge(adp[["season", "season_over"]].drop_duplicates(), on="season")
         .sort_values(["season", "adp_place"])
     )
 
 
 def main() -> None:
-    if not all(path.exists() for path in (DRAFTS_CSV, PLAYERS_CSV, MARKET_CSV)):
-        sys.exit("No data yet - run `uv run scripts/get_data.py` first.")
-    history = pd.read_csv(DRAFTS_CSV)
-    all_players = pd.read_csv(PLAYERS_CSV)
-    market = pd.read_csv(MARKET_CSV)
+    if not all(p.exists() for p in (LEAGUE_DRAFTS_CSV, PLAYER_POINTS_CSV, ADP_CSV)):
+        sys.exit("No data yet - run `uv run scripts/1_get_data.py` first.")
+    drafts = pd.read_csv(LEAGUE_DRAFTS_CSV)
+    player_points = pd.read_csv(PLAYER_POINTS_CSV)
+    adp = pd.read_csv(ADP_CSV)
 
-    picks = all_picks(history, all_players, market)
-    grades = all_grades(picks, market)
+    picks = all_picks(drafts, player_points, adp)
+    grades = all_grades(picks, adp)
 
     shown = ["owner", "slot", "adp_grade", "adp_score", "result_grade", "result_score"]
     shown += ["actual_lineup_points", "optimal_lineup_points"]
@@ -119,7 +120,7 @@ def main() -> None:
     OUTPUT_DIR.mkdir(exist_ok=True)
     grades[GRADE_COLUMNS].round(2).to_csv(GRADES_CSV, index=False)
     picks[PICK_COLUMNS].round(2).to_csv(PICKS_CSV, index=False)
-    print(f"\nSaved {GRADES_CSV}\nSaved {PICKS_CSV}")
+    print("\nSaved output/draft_grades.csv and output/draft_picks.csv")
 
 
 if __name__ == "__main__":

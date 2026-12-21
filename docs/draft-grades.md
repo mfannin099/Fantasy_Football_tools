@@ -4,9 +4,9 @@
 
 ### `output/draft_picks.csv`
 
-Every pick appears twice, once for each `draft`: who the team really took, and
-who it should have taken with that pick. Filter on `draft` before adding
-anything up.
+Made by step 3, `scripts/3_analyze_drafts.py`. Every pick appears twice, once
+for each `draft`: who the team really took, then on the next row who it should
+have taken with that pick. Filter on `draft` before adding anything up.
 
 | Column | Meaning |
 |---|---|
@@ -25,6 +25,8 @@ anything up.
 | `result_gain` | How much more (or less) he returned than the pick normally does, in points |
 
 ### `output/draft_grades.csv`
+
+Also made by step 3. One row per team and season.
 
 | Column | Meaning |
 |---|---|

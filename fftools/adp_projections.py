@@ -147,7 +147,9 @@ def usable_projections(season: pd.DataFrame) -> bool:
     return bool(early["projected_points"].mean() > 150)
 
 
-def season_market(year: int, saved: pd.DataFrame | None = None) -> pd.DataFrame:
+def season_adp_projections(
+    year: int, saved: pd.DataFrame | None = None
+) -> pd.DataFrame:
     """One row per player: ADP, projected points and actual points.
 
     Empty if the season isn't open yet. If ESPN has overwritten its preseason

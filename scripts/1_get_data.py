@@ -1,22 +1,22 @@
-"""Step 1: download everything the analysis needs.
+"""Step 1 of 3: download everything the draft analysis needs.
 
-  data/draft_history.csv  every pick in every draft our league has had
-  data/all_players.csv    season points for every NFL player, drafted or not
-  data/market.csv         ADP, projected and actual points since 2018
+  data/league_drafts.csv         every pick in every draft our league has had
+  data/league_player_points.csv  season points for every NFL player, drafted or not
+  data/adp_and_projections.csv   ADP, projected and actual points since 2018
 
 Run it right before each draft too: ESPN overwrites its preseason projections
 once games start. Good ones saved here earlier are kept.
 
-    uv run scripts/get_data.py    # under a minute
+    uv run scripts/1_get_data.py    # under a minute
 """
 
 from datetime import date
 
 import pandas as pd
 
-from fftools.espn import all_players_df, connect, season_draft_df
-from fftools.market import FIRST_SEASON, season_market
-from fftools.storage import DATA_DIR, DRAFTS_CSV, MARKET_CSV, PLAYERS_CSV
+from fftools.adp_projections import FIRST_SEASON, season_adp_projections
+from fftools.league_data import connect, player_points_df, season_draft_df
+from fftools.paths import ADP_CSV, DATA_DIR, LEAGUE_DRAFTS_CSV, PLAYER_POINTS_CSV
 
 
 def get_league() -> None:
@@ -26,17 +26,17 @@ def get_league() -> None:
         league = current if year == current.year else connect(year)
         print(f"  {year}: {len(league.draft)} picks")
         if league.draft:
-            players.append(all_players_df(league))
+            players.append(player_points_df(league))
             drafts.append(season_draft_df(league, players[-1]))
-    pd.concat(drafts).to_csv(DRAFTS_CSV, index=False)
-    pd.concat(players).to_csv(PLAYERS_CSV, index=False)
+    pd.concat(drafts).to_csv(LEAGUE_DRAFTS_CSV, index=False)
+    pd.concat(players).to_csv(PLAYER_POINTS_CSV, index=False)
 
 
-def get_market() -> None:
-    saved = pd.read_csv(MARKET_CSV) if MARKET_CSV.exists() else None
+def get_adp_projections() -> None:
+    saved = pd.read_csv(ADP_CSV) if ADP_CSV.exists() else None
     seasons = []
     for year in range(FIRST_SEASON, date.today().year + 1):
-        season = season_market(year, saved)
+        season = season_adp_projections(year, saved)
         if season.empty:
             print(f"  {year}: not published yet")
             continue
@@ -46,7 +46,7 @@ def get_market() -> None:
             f"preseason projections: {projected}"
         )
         seasons.append(season)
-    pd.concat(seasons).to_csv(MARKET_CSV, index=False)
+    pd.concat(seasons).to_csv(ADP_CSV, index=False)
 
 
 def main() -> None:
@@ -54,7 +54,8 @@ def main() -> None:
     print("Our league's drafts:")
     get_league()
     print("ADP and projections:")
-    get_market()
+    get_adp_projections()
+    print("Saved to data/. Next: uv run scripts/2_get_standings.py")
 
 
 if __name__ == "__main__":
