@@ -1,14 +1,14 @@
-"""Step 5 of 5: what in the draft goes with winning, if anything.
+"""Step 5 of 6: what in the draft goes with winning, if anything.
 
-Prints, saves nothing:
-  1. Points and wins   how much scoring decides wins, and how much is schedule
-                       luck (all-play record, 10,000 reshuffled schedules)
+Prints, saves nothing. Opens with the short version, then the detail:
+  1. Scoring and luck  how much scoring decides wins, and how much is the
+                       schedule (all-play record, 10,000 reshuffled schedules)
   2. Playoffs          does the better seed or scorer win, do champions get hot
-  3. Draft factors     every draft-day and hindsight factor against points,
-                       wins, playoffs and final finish, with chance accounted for
+  3. Draft choices     every draft-day choice and how the picks turned out,
+                       against points, wins, playoffs and finish
   4. Strategies        each common strategy's points and playoff rate
   5. Stars and busts   how one great or one bad early pick changes a season
-  6. Owners            whether results stick to an owner from year to year
+  6. Owners            what sticks to an owner from year to year
   7. Champions         what this league's champions' drafts had in common
 
 2026 counts for points, wins and playoffs; final finish and titles use finished
@@ -19,11 +19,13 @@ first (it reruns step 4's team summary itself).
 """
 
 import sys
+import textwrap
 
 import numpy as np
 import pandas as pd
 from scipy.stats import binomtest, rankdata
 
+from fftools.busts import BUST_SPOTS
 from fftools.paths import (
     ADP_CSV,
     GRADES_CSV,
@@ -39,13 +41,13 @@ from fftools.stats import (
     icc,
     q_values,
     spearman,
-    stars,
 )
 from fftools.tendencies import STRATEGIES, add_adp, team_drafts
 from fftools.winning import (
     DRAFT_DAY,
     HINDSIGHT,
     OUTCOMES,
+    STAR_COUNT,
     TEAM,
     hot_in_playoffs,
     loso_r2,
@@ -57,19 +59,43 @@ from fftools.winning import (
 )
 
 FACTORS = DRAFT_DAY | HINDSIGHT
+LINEUP = "Drafted roster's best lineup"
+OWNER_MEASURES = {
+    "points_z": "Points per week",
+    "win_pct": "Wins",
+    "luck_wins": "Schedule luck",
+    "made_playoffs": "Playoffs",
+    "adp_score": "ADP score",
+    "result_score": "Results score",
+    "first_qb_round": "Round of first QB",
+    "picks_before_adp": "Reach vs ADP",
+    "lineup_z": LINEUP,
+}
+
+
+WIDTH = 78
+CLEAR_Q = 0.10  # passes the bar for every test at once
+MAYBE_P = 0.05  # would pass on its own, but could be chance among so many
 
 
 def heading(title: str) -> None:
-    print(f"\n{'=' * 78}\n{title}\n{'=' * 78}")
+    print(f"\n{'=' * WIDTH}\n{title}\n{'=' * WIDTH}")
 
 
 def show(title: str, table: pd.DataFrame | pd.Series) -> None:
-    print(f"\n--- {title} ---")
-    print(table.to_string(float_format="{:.2f}".format))
+    print(f"\n{title}")
+    print(table.to_string())
 
 
 def pct(x: float) -> str:
-    return f"{x:.0%}"
+    return "-" if pd.isna(x) else f"{x:.0%}"
+
+
+def word(p: float, q: float) -> str:
+    """Plain verdict for a test: clear, maybe or nothing."""
+    if q < CLEAR_Q:
+        return "clear"
+    return "maybe" if p < MAYBE_P else ""
 
 
 def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
@@ -98,63 +124,189 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     )
     teams = team_seasons(standings, matchups, summary, picks)
     teams = teams.merge(simulate_schedules(matchups), on=TEAM)
-    return teams, picks, matchups
-
-
-def points_and_wins(teams: pd.DataFrame, matchups: pd.DataFrame) -> None:
-    heading("1. POINTS AND WINS (all 60 team-seasons, regular season)")
-    r = teams["points_z"].corr(teams["win_pct"])
-    r_all = teams["all_play_pct"].corr(teams["win_pct"])
-    centered = teams["points_per_game"] - teams.groupby("season")[
+    teams["points_vs_avg"] = teams["points_per_game"] - teams.groupby("season")[
         "points_per_game"
     ].transform("mean")
-    slope = np.polyfit(centered, teams["win_pct"] * 14, 1)[0]
-    print(
-        f"Points per game explains {r**2:.0%} of the spread in win % (r = {r:.2f})."
-        f"\nEvery extra 10 points a week is worth about {slope * 10:.1f} wins"
-        " over a 14-game season."
-        f"\nThe all-play record explains {r_all**2:.0%} (r = {r_all:.2f}); the"
-        f" other {1 - r_all**2:.0%} is who you happened to play."
-        f"\nSchedule luck: a typical team is {teams['luck_wins'].std():.1f} wins"
-        f" away from its all-play record; the extremes are"
-        f" {teams['luck_wins'].min():+.1f} and {teams['luck_wins'].max():+.1f}."
-        f"\nPoints against vs win %: r = {teams['against_z'].corr(teams['win_pct']):.2f};"
-        f" points for vs points against: r = "
-        f"{teams['points_z'].corr(teams['against_z']):.2f} (a little below 0 is"
-        " expected: you never play yourself)."
-    )
-    by_rank = win_rate_by_weekly_rank(matchups)
-    show(
-        "How often you win a week, by where your score ranked that week",
-        by_rank.rename("win rate").to_frame().T.rename(columns=lambda c: f"#{c}"),
-    )
-    teams = teams.assign(
-        points_rank=teams.groupby("season")["points_per_game"]
+    teams["points_rank"] = (
+        teams.groupby("season")["points_per_game"]
         .rank(ascending=False, method="first")
         .astype(int)
     )
-    show(
-        "By season scoring rank: wins and playoff chances (odds = random schedules)",
-        teams.groupby("points_rank").agg(
-            wins=("wins", "mean"),
-            all_play_wins=("all_play_wins", "mean"),
-            playoff_odds=("playoff_odds", "mean"),
-            made_playoffs=("made_playoffs", "mean"),
+    return teams, picks, matchups
+
+
+def factor_tests(teams: pd.DataFrame) -> pd.DataFrame:
+    """Every factor against every outcome: rho, 95% range, p and q."""
+    rows = []
+    for factor in FACTORS:
+        for outcome in OUTCOMES:
+            test = spearman(
+                teams[factor], teams[outcome].astype(float), teams["season"]
+            )
+            rows.append({"factor": factor, "outcome": outcome, **test})
+    tests = pd.DataFrame(rows)
+    tests["q"] = q_values(tests["p"])
+    return tests
+
+
+def strategy_tests(teams: pd.DataFrame) -> pd.DataFrame:
+    """Each strategy's points per week and playoff rate against the rest."""
+    rows = {}
+    finished = teams[teams["season_over"]]
+    for name in STRATEGIES:
+        flag = teams[name]
+        points, p_points = group_difference(
+            flag, teams["points_vs_avg"], teams["season"]
+        )
+        made, p_made = group_difference(
+            flag, teams["made_playoffs"].astype(float), teams["season"]
+        )
+        rows[name] = {
+            "drafts": int(flag.sum()),
+            "points": points,
+            "p_points": p_points,
+            "playoff_rate": teams.loc[flag, "made_playoffs"].mean(),
+            "playoff_diff": made,
+            "p_playoffs": p_made,
+            "titles": int(finished.loc[finished[name], "champion"].sum()),
+        }
+    table = pd.DataFrame(rows).T
+    table = table[table["drafts"] > 0].astype({"drafts": int, "titles": int})
+    p_all = pd.concat([table["p_points"], table["p_playoffs"]], keys=["a", "b"])
+    q = q_values(p_all.astype(float))
+    table["q_points"], table["q_playoffs"] = q["a"].to_numpy(), q["b"].to_numpy()
+    return table
+
+
+def owner_shares(teams: pd.DataFrame) -> pd.DataFrame:
+    regulars = teams.groupby("owner")["season"].transform("size") >= 2
+    data = teams[regulars]
+    rows = {}
+    for column, label in OWNER_MEASURES.items():
+        value, p = icc(data[column].astype(float), data["owner"], data["season"])
+        rows[label] = {"share": value, "p": p}
+    return pd.DataFrame(rows).T
+
+
+def rate_by_count(teams: pd.DataFrame, column: str) -> pd.DataFrame:
+    """Teams grouped by 0, 1 or 2+ of something: points, wins, playoff rate."""
+    groups = teams[column].clip(upper=2).map({0: "0", 1: "1", 2: "2+"})
+    table = teams.groupby(groups).agg(
+        teams=("owner", "size"),
+        pts_per_week=("points_vs_avg", "mean"),
+        wins=("wins", "mean"),
+        playoffs=("made_playoffs", "mean"),
+    )
+    table["pts_per_week"] = table["pts_per_week"].map(lambda x: f"{x:+.1f}")
+    table["wins"] = table["wins"].map(lambda x: f"{x:.1f}")
+    table["playoffs"] = table["playoffs"].map(pct)
+    table.index.name = None
+    return table
+
+
+def short_version(
+    teams: pd.DataFrame,
+    matchups: pd.DataFrame,
+    tests: pd.DataFrame,
+    strategy_table: pd.DataFrame,
+    shares: pd.DataFrame,
+) -> None:
+    heading("THE SHORT VERSION")
+    r_all = teams["all_play_pct"].corr(teams["win_pct"])
+    slope = np.polyfit(teams["points_vs_avg"], teams["win_pct"] * 14, 1)[0]
+    games = playoff_games(matchups, teams)
+    scorer = int(games["better_scorer_won"].sum())
+    day = tests[tests["factor"].isin(DRAFT_DAY)]
+    gain = tests.set_index(["factor", "outcome"]).loc["gain_rounds_1_3"]
+    good = strategy_table[
+        (strategy_table["q_points"] < CLEAR_Q)
+        | (strategy_table["q_playoffs"] < CLEAR_Q)
+    ]
+    busts = teams.groupby(teams["early_busts"].clip(upper=2))["made_playoffs"].mean()
+    severe = teams.groupby(teams["severe_busts"].clip(upper=2))["made_playoffs"].mean()
+    lines = [
+        (
+            f"Scoring decides most of your record, not all of it. Every 10 extra points a"
+            f" week is worth about {slope * 10:.1f} wins, but {1 - r_all**2:.0%} of the"
+            " spread in records is who you happened to play."
         ),
+        (
+            f"The playoffs are close to a coin flip. The better regular-season scorer won"
+            f" only {scorer} of {len(games)} playoff games."
+        ),
+        f"Nothing chosen on draft night clearly goes with winning: not slot, not"
+        f" positional strategy, not value against ADP ({(day['q'] < CLEAR_Q).sum()} of"
+        f" {len(day)} tests pass). Strategies that do: "
+        + (", ".join(good.index) if len(good) else "none")
+        + ".",
+        (
+            f"What does is how your rounds 1-3 picks turn out. Teams whose early picks"
+            f" returned the most scored more (rho {gain.loc['points_z', 'rho']:+.2f}) and"
+            f" won more (rho {gain.loc['win_pct', 'rho']:+.2f})."
+        ),
+        (
+            f"Early busts cost you. Playoff rate with 0, 1, 2+ busts in rounds 1-3:"
+            f" {' / '.join(pct(v) for v in busts)} (bust = 12+ places below his cost)."
+            f" Severe busts (below replacement level): {' / '.join(pct(v) for v in severe)}."
+        ),
+        (
+            f"Owners who score well keep scoring well (owner share"
+            f" {shares.loc['Points per week', 'share']:+.2f}), but their drafted rosters"
+            f" don't ({shares.loc[LINEUP, 'share']:+.2f}). The lasting edge comes after the"
+            " draft: waivers, trades, start/sit."
+        ),
+    ]
+    for i, line in enumerate(lines, 1):
+        print(
+            textwrap.fill(line, WIDTH, initial_indent=f"{i}. ", subsequent_indent="   ")
+        )
+
+
+def scoring_and_luck(teams: pd.DataFrame, matchups: pd.DataFrame) -> None:
+    heading("1. SCORING AND LUCK (regular season, all team-seasons)")
+    r = teams["points_z"].corr(teams["win_pct"])
+    r_all = teams["all_play_pct"].corr(teams["win_pct"])
+    print(
+        f"Points per game explains {r**2:.0%} of the spread in win %. The all-play"
+        f" record\n(playing everyone every week) explains {r_all**2:.0%}; the other"
+        f" {1 - r_all**2:.0%} is the schedule.\nA typical team finishes"
+        f" {teams['luck_wins'].std():.1f} wins away from its all-play record"
+        f" (extremes {teams['luck_wins'].min():+.1f} and"
+        f" {teams['luck_wins'].max():+.1f})."
     )
-    cols = ["season", "owner", "wins", "all_play_wins", "luck_wins", "playoff_odds"]
-    cols += ["made_playoffs"]
-    ranked = teams.sort_values("luck_wins")
-    show("Unluckiest schedules", ranked[cols].head(4).set_index(["season", "owner"]))
+    by_rank = win_rate_by_weekly_rank(matchups)
     show(
-        "Luckiest schedules",
-        ranked[cols].tail(4).iloc[::-1].set_index(["season", "owner"]),
+        "Chance of winning a week, by where your score ranked among the 12 that week:",
+        by_rank.map(pct).rename("win").to_frame().T.rename(columns=lambda c: f"#{c}"),
     )
+    table = teams.groupby("points_rank").agg(
+        wins=("wins", "mean"),
+        playoff_odds=("playoff_odds", "mean"),
+        made_playoffs=("made_playoffs", "mean"),
+    )
+    table["wins"] = table["wins"].map(lambda x: f"{x:.1f}")
+    for col in ["playoff_odds", "made_playoffs"]:
+        table[col] = table[col].map(pct)
+    table.index.name = "scoring rank"
+    show(
+        "By season scoring rank: average wins, playoff odds over 10,000 random\n"
+        "schedules, and how often teams really made it:",
+        table,
+    )
+    ranked = teams.sort_values("luck_wins")
+
+    def describe(rows: pd.DataFrame) -> str:
+        return "; ".join(
+            f"{r.season} {r.owner} {r.luck_wins:+.1f}" for r in rows.itertuples()
+        )
+
+    print(f"\nUnluckiest schedules (wins vs all-play): {describe(ranked.head(3))}")
+    print(f"Luckiest schedules: {describe(ranked.tail(3).iloc[::-1])}")
     missed = teams[~teams["made_playoffs"] & (teams["playoff_odds"] >= 0.6)]
     snuck = teams[teams["made_playoffs"] & (teams["playoff_odds"] <= 0.4)]
     print(
-        f"\n{len(missed)} teams missed the playoffs despite 60%+ odds;"
-        f" {len(snuck)} made it with 40% or less."
+        f"{len(missed)} teams missed the playoffs despite 60%+ odds; {len(snuck)} made"
+        " it with 40% or less."
     )
 
 
@@ -167,206 +319,178 @@ def playoffs(teams: pd.DataFrame, matchups: pd.DataFrame) -> None:
     ):
         won = int(games[column].sum())
         p = binomtest(won, len(games)).pvalue
+        verdict = "unlikely to be chance" if p < 0.05 else "could be chance"
         print(
-            f"The {label} won {won} of {len(games)} playoff games"
-            f" ({won / len(games):.0%}; chance if each game were a coin flip:"
-            f" p = {p:.2f})."
+            f"The {label} won {won} of {len(games)} playoff games ({won / len(games):.0%};"
+            f" {verdict}, p = {p:.2f})."
         )
-    print(
-        "  (Games aren't fully independent: one hot team can win three, so treat"
-        " p as rough.)"
-    )
-    hot = hot_in_playoffs(matchups, teams)
-    in_playoffs = (
-        teams.set_index(TEAM)["made_playoffs"] & teams.set_index(TEAM)["season_over"]
-    )
-    played = hot[in_playoffs.to_numpy()]
-    print(
-        f"Playoff teams scored {played['regular_z'].mean():+.2f} SD above the"
-        f" week's average in the regular season and"
-        f" {played['playoff_z'].mean():+.2f} in the playoffs."
-    )
     champs = teams[teams["champion"]].set_index(TEAM)
-    table = champs[["regular_season_place", "points_per_game", "playoff_odds"]].join(
-        hot
+    table = champs[["regular_season_place", "points_rank"]].join(
+        hot_in_playoffs(matchups, teams)
     )
-    table["points_rank"] = [
-        int(
-            (
-                teams.loc[teams["season"] == season, "points_per_game"]
-                > champs.loc[(season, owner), "points_per_game"]
-            ).sum()
-            + 1
-        )
-        for season, owner in champs.index
-    ]
+    hot = (table["playoff_z"] > table["regular_z"]).all()
+    table["regular_z"] = table["regular_z"].map(lambda x: f"{x:+.2f}")
+    table["playoff_z"] = table["playoff_z"].map(lambda x: f"{x:+.2f}")
+    table.columns = ["seed", "scoring rank", "weekly form: season", "playoffs"]
     show(
-        "Champions: seed, scoring rank, and weekly z-score (regular vs playoffs)",
-        table[["regular_season_place", "points_rank", "regular_z", "playoff_z"]],
+        "Champions: seed, scoring rank, and weekly form (0 = an average week,"
+        "\n+1 = a big week)"
+        + (". Every champion got hot in the playoffs:" if hot else ":"),
+        table,
     )
 
 
-def draft_factors(teams: pd.DataFrame, picks: pd.DataFrame) -> pd.DataFrame:
-    heading("3. DRAFT FACTORS vs OUTCOMES (Spearman rho; * q < .10, ** q < .05)")
+def draft_choices(
+    teams: pd.DataFrame, picks: pd.DataFrame, tests: pd.DataFrame
+) -> None:
+    heading("3. DRAFT CHOICES vs WINNING")
     print(
-        "Each cell ranks teams by the factor and by the outcome and correlates the"
-        "\nranks: +1 = the factor lines up perfectly with winning, 0 = no link."
-        "\nFor 'Round of first X' and 'Draft slot', a minus means earlier is better."
+        "Each number ranks teams by the factor and by the result and compares the"
+        "\nranks: +1 = lines up perfectly with winning, 0 = no link. 'clear' passes"
+        "\nthe bar for all 72 tests at once; 'maybe' would pass alone but could be"
+        "\nchance. For slot and 'round of first X', a minus means earlier is better."
     )
-    rows = []
-    for factor in FACTORS:
-        for outcome in OUTCOMES:
-            test = spearman(
-                teams[factor], teams[outcome].astype(float), teams["season"]
-            )
-            rows.append({"factor": factor, "outcome": outcome, **test})
-    tests = pd.DataFrame(rows)
-    tests["q"] = q_values(tests["p"])
     cells = tests.assign(
-        cell=[f"{r:+.2f}{stars(q)}" for r, q in zip(tests["rho"], tests["q"])]
+        cell=[
+            f"{r:+.2f} {word(p, q)}".rstrip()
+            for r, p, q in tests[["rho", "p", "q"]].values
+        ]
     ).pivot(index="factor", columns="outcome", values="cell")
-    points = tests[tests["outcome"] == "points_z"].set_index("factor")
-    cells["points 95% range"] = [
-        f"{points.loc[f, 'low']:+.2f} to {points.loc[f, 'high']:+.2f}"
-        for f in cells.index
-    ]
-    cells = cells.reindex(list(FACTORS))[[*OUTCOMES, "points 95% range"]]
+    cells = cells.reindex(list(FACTORS))[list(OUTCOMES)]
     cells.index = [FACTORS[f] for f in cells.index]
-    cells.columns = [*OUTCOMES.values(), "Points 95% range"]
-    print("\nDraft day (what you choose)")
+    cells.columns = list(OUTCOMES.values())
+    print("\nDraft day (what you choose):")
     print(cells.iloc[: len(DRAFT_DAY)].to_string())
-    print("\nHindsight (how the picks turned out)")
+    print("\nHow the picks turned out (known only after the season):")
     print(cells.iloc[len(DRAFT_DAY) :].to_string())
 
     r = teams["lineup_z"].corr(teams["points_z"])
+    day_r2 = loso_r2(teams, list(DRAFT_DAY), "points_z")
     print(
-        f"\nThe drafted roster's best lineup explains {r**2:.0%} of the spread in"
-        " points scored;\nthe rest comes from waivers, trades, start/sit and injuries."
+        f"\nThe best lineup from your drafted roster explains {r**2:.0%} of points"
+        " scored;\nthe rest is waivers, trades, start/sit and injuries."
     )
-    for outcome in ("points_z", "win_pct"):
-        print(
-            f"Draft-day factors predicting {OUTCOMES[outcome].lower()} in a season they"
-            f" never saw: R^2 = {loso_r2(teams, list(DRAFT_DAY), outcome):+.2f}"
-            f" (hindsight factors: {loso_r2(teams, list(HINDSIGHT), outcome):+.2f})."
+    print(
+        "Predicting a season it never saw from draft-day choices alone"
+        + (
+            f" does worse than guessing\nan average team (R^2 {day_r2:+.2f})."
+            if day_r2 <= 0
+            else f" explains {day_r2:.0%} of points."
         )
-    print("  (R^2 at or below 0 = no better than guessing an average team.)")
-
+    )
     by_round = picks.join(teams.set_index(TEAM)["points_z"], on=TEAM)
-    rounds = {
-        rnd: spearman(g["result_gain"], g["points_z"], g["season"])
-        for rnd, g in by_round.groupby("round")
-    }
-    rounds = pd.DataFrame(rounds).T
+    rounds = pd.DataFrame(
+        {
+            rnd: spearman(g["result_gain"], g["points_z"], g["season"])
+            for rnd, g in by_round.groupby("round")
+        }
+    ).T
     rounds["q"] = q_values(rounds["p"])
     print(
-        "\n--- Which round's pick mattered most? rho(that pick's value gained, points) ---"
+        "\nWhich round's pick mattered most? (how its value gained lines up with points)"
     )
     for rnd, row in rounds.iterrows():
-        bar = "#" * round(abs(row["rho"]) * 40)
-        sign = "-" if row["rho"] < 0 else "+"
-        print(f"  round {rnd:>2}  {row['rho']:+.2f}{stars(row['q']):2}  {sign}{bar}")
-    return tests
+        bar = "#" * round(max(row["rho"], 0) * 40)
+        print(f"  round {rnd:>2}  {row['rho']:+.2f}  {bar} {word(row['p'], row['q'])}")
 
 
-def strategies(teams: pd.DataFrame) -> pd.DataFrame:
-    heading(
-        "4. STRATEGIES (difference vs drafts without it; p from within-season shuffles)"
-    )
-    rows = {}
-    for name in STRATEGIES:
-        flag = teams[name]
-        points, p_points = group_difference(flag, teams["points_z"], teams["season"])
-        made, p_made = group_difference(
-            flag, teams["made_playoffs"].astype(float), teams["season"]
-        )
-        finished = teams[teams["season_over"]]
-        rows[name] = {
-            "drafts": int(flag.sum()),
-            "points_z_diff": points,
-            "p_points": p_points,
-            "playoff_rate": teams.loc[flag, "made_playoffs"].mean(),
-            "playoff_diff": made,
-            "p_playoffs": p_made,
-            "titles": int(finished.loc[finished[name], "champion"].sum()),
+def strategies(table: pd.DataFrame) -> None:
+    heading("4. STRATEGIES (each against every draft without it)")
+    show_table = pd.DataFrame(
+        {
+            "drafts": table["drafts"],
+            "pts/week vs rest": table["points"].map(lambda x: f"{x:+.1f}"),
+            "made playoffs": table["playoff_rate"].map(pct),
+            "titles": table["titles"],
+            "verdict": [
+                "clear"
+                if min(qp, qo) < CLEAR_Q
+                else "maybe"
+                if min(pp, po) < MAYBE_P
+                else "no difference"
+                for qp, qo, pp, po in table[
+                    ["q_points", "q_playoffs", "p_points", "p_playoffs"]
+                ].values
+            ],
         }
-    table = pd.DataFrame(rows).T
-    table = table[table["drafts"] > 0].astype({"drafts": int, "titles": int})
-    p_all = pd.concat([table["p_points"], table["p_playoffs"]], keys=["a", "b"])
-    q = q_values(p_all.astype(float))
-    table["q_points"], table["q_playoffs"] = q["a"].to_numpy(), q["b"].to_numpy()
-    print(table.to_string(float_format="{:.2f}".format))
-    print("Base playoff rate: 50%. Titles count finished seasons only.")
-    return table
+    )
+    print(show_table.to_string())
+    print("Half of all teams make the playoffs. Titles count finished seasons only.")
 
 
 def stars_and_busts(teams: pd.DataFrame, picks: pd.DataFrame) -> None:
     heading("5. STARS AND BUSTS")
-    for column, label in (
-        ("stars", "Top-12 players drafted"),
-        ("early_busts", "Busts in rounds 1-3"),
-    ):
-        groups = teams[column].clip(upper=2).map({0: "0", 1: "1", 2: "2+"})
-        show(
-            label,
-            teams.groupby(groups).agg(
-                teams=("owner", "size"),
-                points_z=("points_z", "mean"),
-                wins=("wins", "mean"),
-                playoffs=("made_playoffs", "mean"),
-            ),
-        )
-    best = picks.sort_values("value", ascending=False).groupby("season").head(3)
-    best = best.join(
-        teams.set_index(TEAM)[["wins", "made_playoffs", "final_place"]], on=TEAM
+    show(
+        f"Teams by how many of the season's top-{STAR_COUNT} players they drafted:",
+        rate_by_count(teams, "stars"),
     )
     show(
-        "Each season's 3 most valuable drafted players and their teams",
-        best[
-            ["season", "player", "position", "round", "owner", "value", "wins"]
-            + ["made_playoffs", "final_place"]
-        ]
-        .sort_values(["season", "value"], ascending=[True, False])
-        .set_index(["season", "player"]),
+        f"Teams by busts in rounds 1-3 (finished {BUST_SPOTS}+ places below his cost"
+        " at his position):",
+        rate_by_count(teams, "early_busts"),
     )
-
-
-def owners(teams: pd.DataFrame) -> None:
-    heading("6. OWNERS: do results stick to the owner? (owners with 2+ seasons)")
-    regulars = teams.groupby("owner")["season"].transform("size") >= 2
-    data = teams[regulars]
-    rows = {}
-    for column, label in (
-        ("points_z", "Points"),
-        ("win_pct", "Wins"),
-        ("luck_wins", "Schedule luck"),
-        ("made_playoffs", "Playoffs"),
-        ("adp_score", "ADP score"),
-        ("result_score", "Results score"),
-        ("first_qb_round", "Round of first QB"),
-        ("picks_before_adp", "Reach vs ADP"),
-        ("lineup_z", "Drafted roster's best lineup"),
-    ):
-        value, p = icc(data[column].astype(float), data["owner"], data["season"])
-        rows[label] = {"owner_share": f"{value:+.2f}", "p": f"{p:.3f}"}
+    show(
+        "Teams by severe busts in rounds 1-3 (finished below replacement level):",
+        rate_by_count(teams, "severe_busts"),
+    )
     print(
-        "owner_share: how much of the spread is between owners rather than year to"
-        "\nyear for the same owner. About 0 = it doesn't stick; habits should stick."
+        "pts/week = points per week against that season's average team."
+        "\nStep 6 looks for the warning signs before the draft."
     )
-    print(pd.DataFrame(rows).T.to_string())
+    best = picks.sort_values("value", ascending=False).groupby("season").head(3)
+    best = best.join(teams.set_index(TEAM)[["made_playoffs", "final_place"]], on=TEAM)
+    print("\nEach season's 3 most valuable drafted players:")
+    for season, group in best.sort_values(
+        ["season", "value"], ascending=[True, False]
+    ).groupby("season"):
+        items = [
+            f"{r.player} (rd {r.round}, {r.owner}, "
+            + ("made playoffs" if r.made_playoffs else "missed playoffs")
+            + ")"
+            for r in group.itertuples()
+        ]
+        print(
+            textwrap.fill(
+                f"{season}: " + "; ".join(items), WIDTH, subsequent_indent="      "
+            )
+        )
+
+
+def owners(shares: pd.DataFrame) -> None:
+    heading("6. OWNERS: what sticks to an owner from year to year? (2+ seasons)")
+    table = pd.DataFrame(
+        {
+            "owner share": shares["share"].map(lambda x: f"{x:+.2f}"),
+            "verdict": [
+                "sticks" if p < 0.05 else "maybe" if p < 0.20 else "doesn't stick"
+                for p in shares["p"]
+            ],
+        }
+    )
+    print(table.to_string())
+    print(
+        "Owner share = how much of the spread is between owners rather than one owner's"
+        "\nups and downs. 0 = no lasting difference; a little below 0 happens by chance."
+    )
 
 
 def champions(teams: pd.DataFrame, picks: pd.DataFrame) -> None:
-    heading("7. CHAMPIONS (4 finished seasons)")
+    heading("7. CHAMPIONS (finished seasons)")
     finished = teams[teams["season_over"]]
     champs = finished[finished["champion"]]
-    cols = ["season", "owner", "slot", "opening", "strategies", "adp_score"]
-    cols += ["result_score", "stars", "early_busts", "regular_season_place"]
-    print(champs[cols].to_string(index=False))
-
+    cols = ["season", "owner", "slot", "strategies", "stars", "early_busts"]
+    cols += ["regular_season_place", "points_rank"]
     print(
-        "\n--- Champions' average rank within their season (12 = highest value)."
-        "\n    p = exact chance that 4 random teams (one per season) are this far"
-        " from the middle ---"
+        champs[cols]
+        .rename(
+            columns={
+                "early_busts": "busts",
+                "regular_season_place": "seed",
+                "points_rank": "scoring rank",
+            }
+        )
+        .fillna("")
+        .to_string(index=False)
     )
     labels = FACTORS | {
         "points_z": "Points per game",
@@ -376,19 +500,24 @@ def champions(teams: pd.DataFrame, picks: pd.DataFrame) -> None:
     rows = {}
     for column in labels:
         season_ranks, picked = [], []
-        for season, group in finished.groupby("season"):
-            values = group[column].astype(float)
-            ranks = pd.Series(rankdata(values), index=group.index)
+        for _, group in finished.groupby("season"):
+            ranks = pd.Series(rankdata(group[column].astype(float)), index=group.index)
             season_ranks.append(ranks.to_numpy())
             picked.append(ranks[group["champion"]].iloc[0])
         rows[labels[column]] = {
-            "average_rank": np.mean(picked),
-            "ranks": " ".join(f"{r:g}" for r in picked),
+            "average rank": np.mean(picked),
+            "each season": " ".join(f"{r:g}" for r in picked),
             "p": exact_mean_rank_p(season_ranks, picked),
         }
-    table = pd.DataFrame(rows).T.sort_values("p")
-    print(table.to_string(float_format="{:.2f}".format))
-
+    table = pd.DataFrame(rows).T.sort_values("p").head(6)
+    table["average rank"] = table["average rank"].map(lambda x: f"{x:.1f}")
+    table["p"] = table["p"].map(lambda x: f"{x:.2f}")
+    show(
+        "Where champions ranked within their season (12 = highest, 6.5 = middle).\n"
+        "The six measures furthest from the middle; p = chance 4 random teams\n"
+        "would be this far:",
+        table,
+    )
     champ_picks = picks.merge(champs[TEAM], on=TEAM)
     repeat = champ_picks.groupby("player")["season"].nunique()
     repeat = repeat[repeat >= 2]
@@ -396,82 +525,41 @@ def champions(teams: pd.DataFrame, picks: pd.DataFrame) -> None:
         "\nPlayers drafted by 2+ champions: "
         + (", ".join(f"{p} ({n})" for p, n in repeat.items()) or "none")
     )
-    show(
-        "Champions' stars (top-12 players of that season) and where they went",
-        champ_picks[champ_picks["star"]][
-            ["season", "owner", "player", "position", "round", "value"]
-        ].set_index(["season", "owner"]),
-    )
-    starters = picks[picks["in_best_lineup"]].copy()
-    starters["band"] = pd.cut(
-        starters["round"], [0, 3, 7, 99], labels=["rounds 1-3", "4-7", "8+"]
-    )
-    starters["champion"] = starters.set_index(TEAM).index.isin(
-        champs.set_index(TEAM).index
-    )
-    share = starters.pivot_table(
-        index="champion",
-        columns="band",
-        values="actual_points",
-        aggfunc="sum",
-        observed=False,
-    )
-    share = share.div(share.sum(axis=1), axis=0).rename(
-        index={True: "champions", False: "everyone else"}
-    )
-    show("Where each drafted best lineup's points came from", share)
     best = (
         champ_picks.sort_values("result_gain", ascending=False)
         .groupby("season")
         .head(1)
     )
-    show(
-        "Each champion's best-value pick (most points above what that pick usually returns)",
-        best[["season", "owner", "player", "position", "round", "result_gain"]]
-        .sort_values("season")
-        .set_index("season"),
-    )
-
-
-def takeaways(tests: pd.DataFrame, strategy_table: pd.DataFrame) -> None:
-    heading("TAKEAWAYS: draft links that pass the multiple-testing bar (q < .10)")
-    strong = tests[tests["q"] < 0.10].sort_values("q")
-    for row in strong.itertuples():
-        print(
-            f"  {FACTORS[row.factor]} -> {OUTCOMES[row.outcome].lower()}:"
-            f" rho {row.rho:+.2f} (95% {row.low:+.2f} to {row.high:+.2f}), q = {row.q:.3f}"
-        )
-    day = strong[strong["factor"].isin(DRAFT_DAY)]
-    if day.empty:
-        print(
-            "  None of these are draft-day choices: nothing an owner picks on draft"
-            " night\n  clears the bar. Only how the picks turned out does."
-        )
-    good = strategy_table[
-        (strategy_table["q_points"] < 0.10) | (strategy_table["q_playoffs"] < 0.10)
-    ]
     print(
-        "  Strategies that clear the bar: "
-        + (", ".join(good.index) if len(good) else "none")
+        "Each champion's best-value pick: "
+        + "; ".join(
+            f"{r.season} {r.player} (rd {r.round})"
+            for r in best.sort_values("season").itertuples()
+        )
     )
 
 
 def main() -> None:
     pd.set_option("display.width", 200)
     teams, picks, matchups = load()
+    tests = factor_tests(teams)
+    strategy_table = strategy_tests(teams)
+    shares = owner_shares(teams)
     finished = teams["season_over"]
     print(
-        f"{len(teams)} team-seasons ({teams['season'].min()}-{teams['season'].max()}),"
-        f" {finished.sum()} finished, {int(teams['champion'].sum())} champions."
+        f"WHAT WINS OUR LEAGUE: {len(teams)} team-seasons"
+        f" ({teams['season'].min()}-{teams['season'].max()}), {finished.sum()} in"
+        f" finished seasons, {int(teams['champion'].sum())} champions."
     )
-    points_and_wins(teams, matchups)
+    short_version(teams, matchups, tests, strategy_table, shares)
+    scoring_and_luck(teams, matchups)
     playoffs(teams, matchups)
-    tests = draft_factors(teams, picks)
-    strategy_table = strategies(teams)
+    draft_choices(teams, picks, tests)
+    strategies(strategy_table)
     stars_and_busts(teams, picks)
-    owners(teams)
+    owners(shares)
     champions(teams, picks)
-    takeaways(tests, strategy_table)
+    print("\nNext: uv run scripts/6_early_pick_busts.py")
 
 
 if __name__ == "__main__":

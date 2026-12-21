@@ -54,7 +54,7 @@ season is over. It joins the finish and champion tests once the playoffs end.
 | Results score | From step 3 |
 | Drafted roster's best lineup | The roster's best possible season lineup, as a z-score |
 | Value gained in rounds 1-3, 4-7, 8+ | Sum of step 3's `result_gain` |
-| Busts in rounds 1-3 | Early picks who finished below replacement level |
+| Busts in rounds 1-3 | Early picks who finished 12+ places worse at their position than where they went in our draft (the third RB taken finishing RB15 or worse). See [early-pick-busts.md](early-pick-busts.md). Step 5 also prints "severe busts": early picks who finished below replacement level |
 | Picks who beat replacement | Drafted players with points above replacement |
 | Top-12 players drafted | Drafted players among the season's 12 most valuable, by points above replacement |
 

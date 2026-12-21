@@ -1,9 +1,10 @@
 """Where files are saved. Each file starts with the number of the step that
 makes it.
 
-  data/    downloads from steps 1 and 2: *_league_* from our ESPN league,
-           1_adp_and_projections from public sites
-  output/  the finished analysis from steps 3 and 4, for you to open
+  data/    downloads: *_league_* from our ESPN league (steps 1 and 2),
+           1_adp_and_projections from public sites, 6_nfl_player_seasons
+           from nflverse
+  output/  the finished analysis from steps 3, 4 and 6, for you to open
            (step 5 only prints)
 
 Both are gitignored: they hold league members' names.
@@ -31,3 +32,7 @@ GRADES_CSV = OUTPUT_DIR / "3_draft_grades.csv"
 # Step 4: scripts/4_league_tendencies.py
 TEAM_DRAFTS_CSV = OUTPUT_DIR / "4_team_drafts.csv"
 PROFILES_CSV = OUTPUT_DIR / "4_owner_profiles.csv"
+
+# Step 6: early-pick bust vetting
+NFL_SEASONS_CSV = DATA_DIR / "6_nfl_player_seasons.csv"
+WATCH_LIST_CSV = OUTPUT_DIR / "6_early_pick_watch_list.csv"

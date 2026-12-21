@@ -13,6 +13,7 @@ all-play wins is schedule luck.
 import numpy as np
 import pandas as pd
 
+from fftools.busts import league_picks
 from fftools.lineup import STARTERS, above_replacement
 from fftools.stats import rng
 from fftools.tendencies import STRATEGIES
@@ -75,7 +76,8 @@ def all_play(matchups: pd.DataFrame) -> pd.DataFrame:
 
 
 def pick_values(drafts: pd.DataFrame, player_points: pd.DataFrame) -> pd.DataFrame:
-    """Each pick with its points above replacement and whether he was a star."""
+    """Each pick with its points above replacement, and whether he was a star
+    and whether he was a bust (fftools.busts: 12+ places below his cost)."""
     everyone = player_points[player_points["position"].isin(STARTERS)].copy()
     everyone["value"] = above_replacement(everyone, everyone)
     top = everyone.sort_values("value", ascending=False).groupby("season")
@@ -85,7 +87,8 @@ def pick_values(drafts: pd.DataFrame, player_points: pd.DataFrame) -> pd.DataFra
     picks["star"] = [
         key in star_ids for key in zip(picks["season"], picks["player_id"])
     ]
-    return picks
+    busts = league_picks(drafts, player_points)[["season", "overall_pick", "bust"]]
+    return picks.merge(busts, on=["season", "overall_pick"], how="left")
 
 
 def draft_features(picks: pd.DataFrame) -> pd.DataFrame:
@@ -103,11 +106,14 @@ def draft_features(picks: pd.DataFrame) -> pd.DataFrame:
         picks.assign(
             early_rbs=early & (picks["position"] == "RB"),
             early_wrs=early & (picks["position"] == "WR"),
-            early_busts=(picks["round"] <= 3) & (picks["value"] <= 0),
+            early_busts=(picks["round"] <= 3) & picks["bust"],
+            severe_busts=(picks["round"] <= 3) & (picks["value"] <= 0),
             hits=picks["value"] > 0,
             stars=picks["star"],
         )
-        .groupby(TEAM)[["early_rbs", "early_wrs", "early_busts", "hits", "stars"]]
+        .groupby(TEAM)[
+            ["early_rbs", "early_wrs", "early_busts", "severe_busts", "hits", "stars"]
+        ]
         .sum()
     )
     return counts.join(gains)

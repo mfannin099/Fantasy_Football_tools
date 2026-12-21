@@ -1,13 +1,14 @@
 # Data dictionary
 
 Every file the steps write, in the order they make them. Each file name starts
-with the number of the step that makes it. `data/` holds the downloads (steps 1
-and 2); `output/` holds the analysis (steps 3 and 4). Step 5 only prints. Both
+with the number of the step that makes it. `data/` holds the downloads (steps 1,
+2 and 6); `output/` holds the analysis (steps 3, 4 and 6). Step 5 only prints. Both
 folders are gitignored because they hold league members' names.
 
 How the grades, strategies and winning analysis are worked out is in
 [draft-grades.md](draft-grades.md), [league-tendencies.md](league-tendencies.md)
-and [winning-analysis.md](winning-analysis.md).
+[winning-analysis.md](winning-analysis.md) and
+[early-pick-busts.md](early-pick-busts.md).
 
 ## Terms used in several files
 
@@ -219,3 +220,59 @@ isn't over is included.
 | `playoffs` | text | Seasons they made the playoffs, e.g. `2 of 5` |
 | `titles` | number | Championships won |
 | `summary` | text | Their clearest habits in one line, e.g. *"waits on QB (round 7); reaches about 3 picks ahead of ADP"*. What makes it in is in [league-tendencies.md](league-tendencies.md) |
+
+---
+
+## Step 6: `scripts/6_early_pick_busts.py`
+
+How often early picks bust, the warning signs, and the checklist are printed,
+not saved. A **bust** is a round 1-3 pick (top 36 by ADP) who finished 12 or
+more places worse at his position than he was drafted: drafted as RB6, finished
+RB18 or worse ([early-pick-busts.md](early-pick-busts.md)).
+
+### `data/6_nfl_player_seasons.csv`
+
+Each NFL player's regular season, from [nflverse](https://github.com/nflverse),
+2016 on. **One row per player per season.** Rewritten every run. The current
+season's numbers keep changing until it's over.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | NFL season |
+| `gsis_id` | text | nflverse's player id |
+| `name` | text | Player |
+| `position` | text | nflverse's position (can differ from ESPN's, e.g. `FB`) |
+| `first_team`, `team` | text | His team in his first game that season, and the team he played the most games for |
+| `games` | number | Regular-season games he played |
+| `ppr_points` | number | Full-PPR points (nflverse's scoring, close to ESPN's) |
+| `carries`, `receptions`, `targets` | number | Season totals |
+| `target_share` | number | Average share of his team's targets per game, 0-1 |
+| `season_games` | number | The most games any team played that season (16 before 2021, then 17) |
+| `ppg` | number | `ppr_points` per game played |
+| `espn_id` | number | ESPN's player id: joins `player_id` in the step 1 files. Blank if nflverse has no match |
+| `birth_date` | date | Birth date |
+| `rookie_season` | year | His first NFL season |
+
+### `output/6_early_pick_watch_list.csv`
+
+Players likely to go in rounds 1-3 of the next draft, with their warning signs.
+**One row per player.** Before that season's ADP exists, it's last season's top
+36 by ADP plus last season's starters by points per game (QB12, RB24, WR24,
+TE12), and the signs that need a draft cost are left out. Once step 1 has the new
+season's ADP, it's that season's top 36.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | The draft it's for |
+| `player_id` | number | ESPN's player id |
+| `player`, `position` | text | Player and ESPN position |
+| `adp_rank` | number | His ADP rank for this draft. Only once step 1 has this season's ADP |
+| `last_adp_rank` | number | His ADP rank last season. Blank if he wasn't in the top 36 |
+| `age` | number | Age on 1 September of the season |
+| `last_season_ppg_rank` | number | Last season's place at his position by points per game, among players with 6+ games. Blank if he played fewer |
+| `games_last_season` | number | Games he played last season |
+| `games_missed_last_two` | number | Games he missed over the last two seasons |
+| `red_flags` | number | How many warning signs he has |
+| `key_signs` | number | How many of his signs are ones that went with more busts in the past (the "mark down" and "tiebreaker" signs step 6 prints) |
+| `warning_signs` | text | Every warning sign he has, separated by `;` |
+
