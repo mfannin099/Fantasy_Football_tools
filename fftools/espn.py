@@ -88,3 +88,32 @@ def season_draft_df(league: League, players: pd.DataFrame) -> pd.DataFrame:
     )
     details = players[["player_id", "position", "actual_points"]]
     return picks.merge(details, on="player_id", how="left")
+
+
+def standings_df(league: League) -> pd.DataFrame:
+    """One row per team: its regular-season record and where it finished.
+
+    Join it to the drafts on season and owner, as team names change.
+    final_place stays blank until ESPN has a final result for every team.
+    """
+    teams = league.teams
+    over = all(team.final_standing for team in teams)
+    return pd.DataFrame(
+        [
+            {
+                "season": league.year,
+                "season_over": over,
+                "owner": owner_name(team),
+                "team_name": team.team_name,
+                "wins": team.wins,
+                "losses": team.losses,
+                "ties": team.ties,
+                "points_for": round(team.points_for, 2),
+                "points_against": team.points_against,
+                "regular_season_place": team.standing,
+                "made_playoffs": team.standing <= league.settings.playoff_team_count,
+                "final_place": team.final_standing if over else None,
+            }
+            for team in teams
+        ]
+    ).sort_values("regular_season_place")

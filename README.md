@@ -34,6 +34,20 @@ grades work.
 **When to rerun both:** right before each draft, because ESPN overwrites its
 preseason projections once games start, and after week 17, for final results.
 
+### Standings
+
+Kept apart from the draft analysis, to join in later:
+
+```bash
+uv run scripts/get_standings.py
+```
+
+It saves `data/standings.csv`, one row per team and year: `wins`, `losses`,
+`ties`, `points_for` and `points_against` (regular season),
+`regular_season_place`, `made_playoffs` and `final_place` (1 = champion; blank
+until the season is over). Join it to the drafts on `season` and `owner`,
+because team names change. Rerun it once the playoffs end.
+
 ## Setup
 
 1. Install with [uv](https://docs.astral.sh/uv/):
@@ -61,8 +75,8 @@ access is denied, they've probably expired: copy fresh ones.
 
 | File | What it does |
 |---|---|
-| `scripts/` | The two commands above |
-| `fftools/espn.py` | Our league's drafts and player points |
+| `scripts/` | The commands above |
+| `fftools/espn.py` | Our league's drafts, player points and standings |
 | `fftools/market.py` | ADP and projections, matched to ESPN's players |
 | `fftools/lineup.py` | League rules, best lineup, and what a player is worth. Edit this if the rules change |
 | `fftools/grades.py` | Draft grades |
