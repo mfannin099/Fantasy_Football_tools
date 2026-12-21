@@ -8,7 +8,7 @@
   output/4_owner_profiles.csv   one row per owner with 2+ seasons: habits,
                                 results and a one-line summary
 
-docs/league-tendencies.md explains every column. Needs steps 1-3 first.
+docs/data-dictionary.md explains every column. Needs steps 1-3 first.
 
     uv run scripts/4_league_tendencies.py    # a few seconds
 """

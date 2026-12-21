@@ -5,7 +5,7 @@
   output/3_draft_picks.csv   one row per pick, for both the actual drafts and
                              the optimal ones (see the `draft` column)
 
-docs/draft-grades.md explains every column. Needs step 1 first.
+docs/data-dictionary.md explains every column. Needs step 1 first.
 
     uv run scripts/3_analyze_drafts.py    # a few seconds
 """

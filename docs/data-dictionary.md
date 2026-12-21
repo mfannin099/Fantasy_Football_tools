@@ -1,0 +1,208 @@
+# Data dictionary
+
+Every file the four steps write, in the order they make them. Each file name
+starts with the number of the step that makes it. `data/` holds the downloads
+(steps 1 and 2); `output/` holds the analysis (steps 3 and 4). Both folders are
+gitignored because they hold league members' names.
+
+How the grades and strategies are worked out is in
+[draft-grades.md](draft-grades.md) and [league-tendencies.md](league-tendencies.md).
+
+## Terms used in several files
+
+| Term | Meaning |
+|---|---|
+| **owner** | The team's main owner on ESPN, as "First Last". Owners who run the same team are merged into one, using `OWNER_ALIASES` in `.env`. Use `owner`, not `team_name`, to follow a team across seasons: names change |
+| **Joining files** | Teams: `season` + `owner`. Players: `season` + `player_id` (`3_draft_picks.csv` has no `player_id`; use `season` + `player`) |
+| **Points** | Full PPR, in the weeks our league's season covered. The current season's points keep changing until it's over |
+| **ADP** | Average draft position in 12-team PPR mock drafts at [Fantasy Football Calculator](https://fantasyfootballcalculator.com), from around the start of each season |
+| **ADP rank** | A player's place in that season's ADP order: 1 = drafted first. Players with the same ADP share a rank |
+| **Picks before ADP** | ADP rank minus the pick a player went at. Above 0: taken earlier than ADP (a reach). Below 0: later (a wait). Blank or left out for players with no ADP, mostly kickers and defenses |
+| **Points above replacement** | A player's points minus those of the best player at his position who wasn't a league starter that season (roughly what was free on waivers) |
+| **Blank** | Unknown or not yet decided. Each column below says when it's blank |
+
+---
+
+## Step 1: `scripts/1_get_data.py`
+
+### `data/1_league_drafts.csv`
+
+Every pick in every draft our league has had on ESPN (2022 on). **One row per
+pick.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | The season the draft was for |
+| `round` | number | Round of the pick: 1-13 in 2022-23, 1-14 from 2024 |
+| `overall_pick` | number | Pick number across the whole draft: 1 to 156 or 168 |
+| `owner` | text | Who made the pick (see **owner** above) |
+| `team_name` | text | The team's name that season |
+| `player_id` | number | ESPN's id for the player. Defenses have negative ids |
+| `player` | text | Player's name |
+| `position` | text | QB, RB, WR, TE, K or D/ST |
+| `actual_points` | number | His points that season (see **Points**) |
+
+### `data/1_league_player_points.csv`
+
+Every NFL player ESPN had that season, drafted or not. Used to find replacement
+level and the optimal drafts. **One row per player per season.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | Season |
+| `player_id` | number | ESPN's id for the player |
+| `player` | text | Player's name |
+| `position` | text | QB, RB, WR, TE, K or D/ST |
+| `actual_points` | number | His points that season (see **Points**). Can be below 0, mostly for defenses |
+
+### `data/1_adp_and_projections.csv`
+
+What was known about each player before the draft, and how he did, from public
+sources since 2018. Covers more seasons than our league, to have more history
+to learn from. **One row per player per season.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | Season, 2018 on |
+| `player_id` | number | ESPN's id. Blank if a player in the ADP list couldn't be matched to ESPN |
+| `player` | text | Player's name |
+| `position` | text | QB, RB, WR, TE, K or D/ST |
+| `projected_points` | number | ESPN's preseason points projection. **Blank for 2023 and 2026** (ESPN overwrote them) and for players ESPN didn't project |
+| `actual_points` | number | Points in ESPN's public PPR game through week 17 (week 16 before 2021). Scored like our league for QB, RB, WR and TE |
+| `adp` | number | Average draft position (see **ADP**). Blank if he wasn't being drafted |
+| `adp_rank` | number | His place in ADP order (see **ADP rank**). Blank if no ADP |
+| `season_over` | true/false | True once the season's fantasy weeks are all played, so points are final |
+
+---
+
+## Step 2: `scripts/2_get_standings.py`
+
+### `data/2_league_standings.csv`
+
+How every team finished. **One row per team per season.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | Season |
+| `season_over` | true/false | True once ESPN has a final place for every team |
+| `owner` | text | Team's owner (see **owner**) |
+| `team_name` | text | The team's name that season |
+| `wins`, `losses`, `ties` | number | Regular-season record. 15 games in 2022, 14 since |
+| `points_for` | number | Fantasy points the team scored in the regular season |
+| `points_against` | number | Fantasy points scored against it in the regular season |
+| `regular_season_place` | number | Place at the end of the regular season (the playoff seed), 1-12 |
+| `made_playoffs` | true/false | True if it was in the top 6 |
+| `final_place` | number | Place after the playoffs, 1-12. 1 = champion. Blank until `season_over` |
+
+---
+
+## Step 3: `scripts/3_analyze_drafts.py`
+
+### `output/3_draft_grades.csv`
+
+Each team's draft grades. **One row per team per season**, by season, then
+ADP place.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | Season |
+| `season_over` | true/false | False while points, and so results, can still change |
+| `owner` | text | Team's owner (see **owner**) |
+| `team_name` | text | The team's name that season |
+| `slot` | number | Draft position, 1-12 (the team's first overall pick) |
+| `adp_grade` | text | A-F: did the team get players later than ADP says they go? |
+| `adp_score` | number | The same grade as 1-10. 5.5 is that season's average; every 2 points is one standard deviation |
+| `adp_place` | number | Rank among that season's 12 teams on the ADP grade. 1 = best |
+| `result_grade` | text | A-F: did its players score more than those picks normally return? |
+| `result_score` | number | The same grade as 1-10, scaled like `adp_score` |
+| `result_place` | number | Rank among that season's 12 teams on the results grade. 1 = best |
+| `actual_lineup_points` | number | Season points of the best starting lineup (QB, 2 RB, 2 WR, TE, FLEX, D/ST, K) the team could make from the players it drafted, using full-season totals |
+| `optimal_lineup_points` | number | The same for the team's optimal draft: the most it could have had with hindsight |
+
+### `output/3_draft_picks.csv`
+
+Every pick of the real drafts and the optimal ones. Each pick appears twice: the
+real pick (`draft` = `actual`), then on the next row the player the team
+should have taken (`optimal`). **Filter on `draft` before adding anything
+up.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | Season |
+| `draft` | text | `actual` or `optimal` |
+| `owner` | text | Team's owner (see **owner**) |
+| `team_name` | text | The team's name that season |
+| `slot` | number | Draft position, 1-12 |
+| `round`, `overall_pick` | number | When the pick was made. The same for both rows of a pick |
+| `player` | text | Who was taken (`actual`) or should have been (`optimal`) |
+| `position` | text | His position |
+| `adp` | number | His ADP. Blank if he wasn't being drafted |
+| `adp_rank` | number | His place in ADP order. Compare it with `overall_pick` |
+| `projected_points` | number | ESPN's preseason projection. Blank for 2023 and 2026, and for players without one |
+| `actual_points` | number | His points that season |
+| `in_best_lineup` | true/false | True if he's in the best starting lineup of that roster (see `actual_lineup_points`) |
+| `adp_gain` | number | Points gained or lost against ADP: the usual value of his ADP rank minus that of the pick used on him. Above 0 is a bargain, below 0 a reach. A player with no ADP counts as going just after the last one with ADP |
+| `result_gain` | number | His points above replacement (0 at worst) minus the usual value of the pick. Above 0, he returned more than the pick normally does |
+
+---
+
+## Step 4: `scripts/4_league_tendencies.py`
+
+### `output/4_league_by_round.csv`
+
+How the league drafts, all seasons together. **One row per round and
+position**, for every position taken in that round at least once.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `round` | number | Round, 1-14 |
+| `position` | text | QB, RB, WR, TE, K or D/ST |
+| `picks` | number | How many players at this position went in this round, all seasons together |
+| `share_of_round` | number | Those picks as a share of the round's picks, 0-1. A round's shares add up to 1 |
+| `picks_before_adp` | number | The middle (median) picks before ADP. Above 0: the league takes this position earlier than ADP. Blank if none had an ADP |
+| `typical_miss` | number | The median distance from ADP, early or late. Small means picks here are predictable. Blank if none had an ADP |
+
+### `output/4_team_drafts.csv`
+
+The shape of each draft, and how it turned out. **One row per team per
+season.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | Season |
+| `owner` | text | Team's owner (see **owner**) |
+| `team_name` | text | The team's name that season |
+| `slot` | number | Draft position, 1-12 |
+| `opening` | text | Positions of the first four picks in order, e.g. `WR-RB-RB-WR` |
+| `strategies` | text | Every strategy the draft matches, separated by `;` (rules in [league-tendencies.md](league-tendencies.md)). Blank if none |
+| `first_qb_round`, `first_rb_round`, `first_wr_round`, `first_te_round`, `first_k_round`, `first_dst_round` | number | Round the team took its first player at that position |
+| `qbs`, `rbs`, `wrs`, `tes` | number | How many players it drafted at that position |
+| `picks_before_adp` | number | The median picks before ADP of its QB, RB, WR and TE picks. Above 0: it reached |
+| `adp_score`, `result_score` | number | Its 1-10 grades, from `3_draft_grades.csv` |
+| `lineup_points` | number | `actual_lineup_points` from `3_draft_grades.csv` |
+| `wins` | number | Regular-season wins, from `2_league_standings.csv` |
+| `made_playoffs` | true/false | From `2_league_standings.csv` |
+| `final_place` | number | 1 = champion. Blank until the season is over |
+
+### `output/4_owner_profiles.csv`
+
+Each owner's habits across seasons. **One row per owner** with drafts in two or
+more seasons. Owners with one season are left out, but are still in the other
+step 4 files. Averages are over the owner's seasons, so a current season that
+isn't over is included.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `owner` | text | The owner (see **owner**) |
+| `seasons` | number | How many seasons they drafted in |
+| `usual_start` | text | Their most common first two picks, and in how many seasons, e.g. `WR-RB (3 of 5)` |
+| `strategies` | text | Each strategy their drafts matched and in how many seasons, most often first, e.g. `Late QB 3/5; Early TE 1/5`. Blank if none ever matched |
+| `first_qb_round` ... `first_dst_round` | number | Average round of their first pick at each position |
+| `qbs`, `rbs`, `wrs`, `tes` | number | Average number drafted at each position per season |
+| `picks_before_adp` | number | The median picks before ADP of all their QB, RB, WR and TE picks, all seasons together. Above 0: they reach; below 0: they wait |
+| `repeat_players` | text | Up to three QB, RB, WR or TE they drafted in more than one season, with how many, e.g. `Travis Etienne Jr. (3)`. Blank if none |
+| `adp_score`, `result_score` | number | Average 1-10 grades |
+| `wins` | number | Average regular-season wins (2022 had one more game) |
+| `playoffs` | text | Seasons they made the playoffs, e.g. `2 of 5` |
+| `titles` | number | Championships won |
+| `summary` | text | Their clearest habits in one line, e.g. *"waits on QB (round 7); reaches about 3 picks ahead of ADP"*. What makes it in is in [league-tendencies.md](league-tendencies.md) |

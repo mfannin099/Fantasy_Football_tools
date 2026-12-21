@@ -1,40 +1,8 @@
-# The CSVs and how drafts are graded
+# How drafts are graded (step 3)
 
-## Columns
-
-### `output/3_draft_picks.csv`
-
-Made by step 3, `scripts/3_analyze_drafts.py`. Every pick appears twice, once
-for each `draft`: who the team really took, then on the next row who it should
-have taken with that pick. Filter on `draft` before adding anything up.
-
-| Column | Meaning |
-|---|---|
-| `season` | Year |
-| `draft` | `actual` or `optimal` |
-| `owner`, `team_name` | Use `owner` to follow someone across years; team names change |
-| `slot` | Draft position, 1-12 |
-| `round`, `overall_pick` | When the pick was made |
-| `player`, `position` | Who was taken |
-| `adp` | Average draft position. Blank if he wasn't being drafted |
-| `adp_rank` | His place in ADP order (1 = first). Compare this with `overall_pick` |
-| `projected_points` | ESPN's preseason projection. **Blank for 2023 and 2026**: ESPN has overwritten them |
-| `actual_points` | Points in the weeks our league played |
-| `in_best_lineup` | True if he's in the roster's best starting lineup for the season |
-| `adp_gain` | Value gained (or lost) against ADP, in points. Above 0 is a bargain, below 0 a reach |
-| `result_gain` | How much more (or less) he returned than the pick normally does, in points |
-
-### `output/3_draft_grades.csv`
-
-Also made by step 3. One row per team and season.
-
-| Column | Meaning |
-|---|---|
-| `season_over` | False while results can still change |
-| `adp_grade`, `adp_score`, `adp_place` | Grade against ADP: letter, 1-10, and 1st-12th that year |
-| `result_grade`, `result_score`, `result_place` | The same, for how the players turned out |
-| `actual_lineup_points` | Season points of the best lineup from the team's real draft |
-| `optimal_lineup_points` | The same, for its optimal draft |
+Every column of `output/3_draft_grades.csv` and `output/3_draft_picks.csv` is
+described in the [data dictionary](data-dictionary.md). This page explains how
+the grades and optimal drafts are worked out.
 
 ## How the grades work
 

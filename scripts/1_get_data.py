@@ -5,8 +5,9 @@
                                     or not
   data/1_adp_and_projections.csv    ADP, projected and actual points since 2018
 
-Run it right before each draft too: ESPN overwrites its preseason projections
-once games start. Good ones saved here earlier are kept.
+docs/data-dictionary.md explains every column. Run it right before each draft
+too: ESPN overwrites its preseason projections once games start. Good ones
+saved here earlier are kept.
 
     uv run scripts/1_get_data.py    # under a minute
 """

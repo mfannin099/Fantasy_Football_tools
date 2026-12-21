@@ -5,37 +5,11 @@ prints a short summary: when each position goes, the most common first two
 picks, how each strategy turned out, the most-drafted players, and a line per
 owner.
 
-**Picks before ADP** appears in every file: a player's ADP rank minus the pick he
-went at. Above 0 means he was taken earlier than ADP (a reach), below 0 later.
-Players with no ADP, mostly kickers and defenses, are left out of it.
+Every column of its three files is described in the
+[data dictionary](data-dictionary.md). This page explains the strategy rules and
+how each owner's summary is written.
 
-## `output/4_league_by_round.csv`
-
-One row per round and position, all seasons together.
-
-| Column | Meaning |
-|---|---|
-| `picks` | How many players at that position went in that round |
-| `share_of_round` | Their share of the round's picks |
-| `picks_before_adp` | The typical (median) reach. Above 0, the league takes this position earlier than ADP |
-| `typical_miss` | How far a pick typically lands from ADP, either way. Small means predictable |
-
-## `output/4_team_drafts.csv`
-
-One row per team and season.
-
-| Column | Meaning |
-|---|---|
-| `slot` | Draft position, 1-12 |
-| `opening` | Positions of the first four picks, e.g. `WR-RB-RB-WR` |
-| `strategies` | Every strategy below that the draft matches, separated by `;` |
-| `first_qb_round` ... `first_dst_round` | The round the team took its first player at each position |
-| `qbs`, `rbs`, `wrs`, `tes` | How many it drafted at each position |
-| `picks_before_adp` | The team's typical reach on QB, RB, WR and TE picks |
-| `adp_score`, `result_score`, `lineup_points` | From step 3 |
-| `wins`, `made_playoffs`, `final_place` | From step 2. `final_place` is blank until the season ends |
-
-### Strategies
+## Strategies
 
 Common draft strategies, as rules. A draft can match more than one, or none.
 
@@ -51,27 +25,25 @@ Common draft strategies, as rules. A draft can match more than one, or none.
 
 To change a rule, edit `STRATEGIES` in `fftools/tendencies.py`.
 
-## `output/4_owner_profiles.csv`
+## Owner summaries
 
-One row per owner with drafts in two or more seasons. Averages are over their
-drafts.
+The `summary` column of `output/4_owner_profiles.csv` lists an owner's clearest
+habits, for example *"Matt Fannin: waits on QB (round 7); reaches about 3 picks
+ahead of ADP"*.
 
-| Column | Meaning |
+It's built from these rules, in this order. "A habit" means it showed up in
+at least half their drafts, and at least twice.
+
+| Part | When it's included |
 |---|---|
-| `usual_start` | Their most common first two picks, and how often |
-| `strategies` | How many of their drafts matched each strategy |
-| `first_qb_round` ... `first_dst_round` | Average round of their first pick at each position |
-| `qbs`, `rbs`, `wrs`, `tes` | Average number drafted at each position |
-| `picks_before_adp` | Their typical reach on QB, RB, WR and TE picks |
-| `repeat_players` | Up to three players they drafted in more than one season |
-| `adp_score`, `result_score`, `wins` | Averages from steps 2 and 3 |
-| `playoffs`, `titles` | How often they made the playoffs and won |
-| `summary` | Their clearest habits in one line, for example *"Matt Fannin: waits on QB (round 7); reaches about 3 picks ahead of ADP"* |
+| "opens WR-RB in 3 of 5" | Their most common first two picks are a habit |
+| "Hero RB in 2 of 4" | An RB or WR strategy is a habit. QB, TE and kicker strategies are covered by the next row instead |
+| "early QB (round 4)" or "waits on QB (round 7)" | Their first QB, TE or K comes at least 1.5 rounds earlier or later than the league average |
+| "drafts extra WRs (5.8 a year)" | At least one more RB or WR, or half a QB or TE more, per season than the league average |
+| "reaches about 3 picks ahead of ADP", "waits about 3 picks past ADP" or "drafts close to ADP" | Always. Reaches or waits mean their picks before ADP is 3 or more either way |
+| "reaches for QBs 7 picks more than the league" | The position they reach for most, compared with the league, if it's 5 picks or more |
 
-A habit makes the summary if it showed up in at least half their drafts (and at
-least twice), or is clearly apart from the league: first QB, TE or K at least
-1.5 rounds earlier or later than average, an extra RB or WR (half an extra QB
-or TE) a year, or reaching for one position 5+ picks more than the league does.
+To change these, edit `_summary` in `fftools/tendencies.py`.
 
 ## Limits
 

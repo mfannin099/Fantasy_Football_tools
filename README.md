@@ -48,9 +48,10 @@ open:
 | `output/4_owner_profiles.csv` | owner with 2+ seasons | Habits, results, and a one-line summary |
 | `data/2_league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |
 
-[docs/draft-grades.md](docs/draft-grades.md) explains step 3's columns and how
-the grades work, and [docs/league-tendencies.md](docs/league-tendencies.md)
-step 4's. To join files, use `season` and `owner`: team names change.
+The [data dictionary](docs/data-dictionary.md) describes every column of every
+file. [docs/draft-grades.md](docs/draft-grades.md) explains how the grades work,
+and [docs/league-tendencies.md](docs/league-tendencies.md) the strategy rules
+and owner summaries. To join files, use `season` and `owner`: team names change.
 
 **When to rerun:** steps 1 and 3 right before each draft, because ESPN
 overwrites its preseason projections once games start. All four after the

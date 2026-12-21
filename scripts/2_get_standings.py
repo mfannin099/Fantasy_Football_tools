@@ -4,8 +4,8 @@
                                and where it finished. Join it to the drafts
                                on season and owner.
 
-Step 4 joins it to the drafts. Rerun it once the
-playoffs end.
+Step 4 joins it to the drafts. docs/data-dictionary.md explains every column.
+Rerun it once the playoffs end.
 
     uv run scripts/2_get_standings.py    # a few seconds
 """
