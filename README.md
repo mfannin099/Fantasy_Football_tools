@@ -75,6 +75,7 @@ playoffs end, for final results.
    | `ESPN_LEAGUE_ID` | The number after `leagueId=` in your league's web address |
    | `ESPN_SEASON_YEAR` | The newest season your league has on ESPN. Earlier ones are found automatically |
    | `ESPN_S2`, `ESPN_SWID` | Log in to ESPN in a browser, open its developer tools, and find the cookies for `espn.com` named `espn_s2` and `SWID`. Keep the curly brackets on `SWID` |
+   | `OWNER_ALIASES` | Optional. Owners who share one team, written `Name To Replace=Name To Keep` (more pairs separated by `;`). They count as one owner in every file. Kept in `.env` so other members' names stay off GitHub |
 
 The cookies work like a password, so never share or commit `.env`. If ESPN says
 access is denied, they've probably expired: copy fresh ones.

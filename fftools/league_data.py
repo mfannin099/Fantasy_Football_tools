@@ -1,6 +1,7 @@
 """Connecting to the ESPN league and shaping its data into DataFrames."""
 
 import os
+from functools import cache
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -22,13 +23,33 @@ def connect(year: int | None = None) -> League:
     )
 
 
+@cache
+def owner_aliases() -> dict[str, str]:
+    """Owners who share one team, from OWNER_ALIASES in .env.
+
+    The format is "Name To Replace=Name To Keep", with more pairs separated by
+    ";". Names are kept out of the code because the repo is public.
+    """
+    aliases = {}
+    for pair in os.environ.get("OWNER_ALIASES", "").split(";"):
+        if "=" in pair:
+            replace, keep = (" ".join(name.split()) for name in pair.split("=", 1))
+            aliases[replace.lower()] = keep
+    return aliases
+
+
 def owner_name(team) -> str | None:
-    """'First Last' of the team's primary owner, or None if unknown."""
+    """'First Last' of the team's primary owner, or None if unknown.
+
+    Owners listed in OWNER_ALIASES come back as the owner they share a team
+    with, so a team keeps one owner across seasons.
+    """
     if not team or not team.owners:
         return None
     owner = team.owners[0]
     name = f"{owner.get('firstName', '')} {owner.get('lastName', '')}"
-    return " ".join(name.split()) or owner.get("displayName")
+    name = " ".join(name.split()) or owner.get("displayName")
+    return owner_aliases().get(name.lower(), name)
 
 
 def fantasy_season_points(player, league: League) -> float:
