@@ -1,12 +1,13 @@
 """Step 4 of 4: how our league drafts, and each owner's habits.
 
-  output/4_league_by_round.csv  one row per round and position: how often it's
-                                taken, and how far from ADP
-  output/4_team_drafts.csv      one row per team and season: opening picks,
-                                strategies, when each position was first
-                                taken, and results
-  output/4_owner_profiles.csv   one row per owner with 2+ seasons: habits,
-                                results and a one-line summary
+  output/4_team_drafts.csv     one row per team and season: opening picks,
+                               strategies, when each position was first
+                               taken, and results
+  output/4_owner_profiles.csv  one row per owner with 2+ seasons: habits,
+                               results and a one-line summary
+
+League-wide context (positions by round, when positions go, reaches against
+ADP, common openings, how each strategy did) is printed, not saved.
 
 docs/data-dictionary.md explains every column. Needs steps 1-3 first.
 
@@ -19,7 +20,6 @@ import pandas as pd
 
 from fftools.paths import (
     ADP_CSV,
-    BY_ROUND_CSV,
     GRADES_CSV,
     LEAGUE_DRAFTS_CSV,
     OUTPUT_DIR,
@@ -31,8 +31,8 @@ from fftools.tendencies import (
     SKILL,
     STRATEGIES,
     add_adp,
-    league_by_round,
     owner_profiles,
+    positions_by_round,
     team_drafts,
 )
 
@@ -83,10 +83,10 @@ def main() -> None:
     grades = pd.read_csv(GRADES_CSV)
     standings = pd.read_csv(STANDINGS_CSV)
 
-    by_round = league_by_round(picks)
     teams = team_drafts(picks, grades, standings)
     profiles = owner_profiles(teams, picks)
 
+    show("Share of each round's picks by position (%)", positions_by_round(picks))
     show("When positions go (average overall pick)", when_positions_go(picks))
     skill = picks[picks["position"].isin(SKILL) & (picks["round"] <= 10)]
     show(
@@ -111,13 +111,9 @@ def main() -> None:
         print(f"  {owner.owner}: {owner.summary}")
 
     OUTPUT_DIR.mkdir(exist_ok=True)
-    by_round.to_csv(BY_ROUND_CSV, index=False)
     teams.to_csv(TEAM_DRAFTS_CSV, index=False)
     profiles.to_csv(PROFILES_CSV, index=False)
-    print(
-        "\nSaved output/4_league_by_round.csv, output/4_team_drafts.csv and "
-        "output/4_owner_profiles.csv"
-    )
+    print("\nSaved output/4_team_drafts.csv and output/4_owner_profiles.csv")
 
 
 if __name__ == "__main__":

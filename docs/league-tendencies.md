@@ -1,11 +1,13 @@
 # League tendencies (step 4)
 
-`scripts/4_league_tendencies.py` reads steps 1-3 and saves three CSVs. It also
-prints a short summary: when each position goes, the most common first two
-picks, how each strategy turned out, the most-drafted players, and a line per
-owner.
+`scripts/4_league_tendencies.py` reads steps 1-3 and saves two CSVs: one row per
+team and season (`4_team_drafts.csv`) and one per owner (`4_owner_profiles.csv`).
+League-wide context is printed instead of saved: the share of each round's
+picks by position, when each position goes, how far the league reaches against
+ADP, the most common first two picks, how each strategy turned out, the
+most-drafted players, and a line per owner.
 
-Every column of its three files is described in the
+Every column of its two files is described in the
 [data dictionary](data-dictionary.md). This page explains the strategy rules and
 how each owner's summary is written.
 

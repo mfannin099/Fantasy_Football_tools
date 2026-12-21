@@ -1,4 +1,4 @@
-"""How our league drafts: by round, by team-season, and by owner.
+"""How our league drafts: by team-season and by owner.
 
 "Picks before ADP" is a player's ADP rank minus the pick he went at. Above 0
 means he was taken earlier than ADP says (a reach); below 0, later (a wait).
@@ -38,22 +38,11 @@ def add_adp(drafts: pd.DataFrame, adp: pd.DataFrame) -> pd.DataFrame:
     return picks
 
 
-def league_by_round(picks: pd.DataFrame) -> pd.DataFrame:
-    """One row per round and position: how often it's taken, and against ADP."""
-    rows = picks.groupby(["round", "position"]).agg(
-        picks=("player_id", "size"),
-        picks_before_adp=("picks_before_adp", "median"),
-        typical_miss=("picks_before_adp", lambda s: s.abs().median()),
-    )
-    rows["share_of_round"] = rows["picks"] / rows.groupby("round")["picks"].transform(
-        "sum"
-    )
-    order = {pos: i for i, pos in enumerate(POSITIONS)}
-    rows = rows.reset_index().sort_values(
-        ["round", "position"], key=lambda c: c.map(order) if c.name == "position" else c
-    )
-    columns = ["round", "position", "picks", "share_of_round"]
-    return rows[[*columns, "picks_before_adp", "typical_miss"]].round(2)
+def positions_by_round(picks: pd.DataFrame) -> pd.DataFrame:
+    """The share of each round's picks that went to each position, in %."""
+    counts = pd.crosstab(picks["round"], picks["position"])
+    shares = counts.div(counts.sum(axis=1), axis=0) * 100
+    return shares.reindex(columns=POSITIONS, fill_value=0).round().astype(int)
 
 
 def strategies(rounds: dict[str, list[int]]) -> list[str]:

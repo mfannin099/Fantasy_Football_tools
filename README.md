@@ -31,7 +31,7 @@ uv run scripts/4_league_tendencies.py
 | 1. `1_get_data.py` | Downloads every draft, every player's points, ADP and projections | `data/1_league_drafts.csv`, `data/1_league_player_points.csv`, `data/1_adp_and_projections.csv` | under a minute |
 | 2. `2_get_standings.py` | Downloads every season's standings | `data/2_league_standings.csv` | a few seconds |
 | 3. `3_analyze_drafts.py` | Grades each draft and finds the optimal ones | `output/3_draft_grades.csv`, `output/3_draft_picks.csv` | a few seconds |
-| 4. `4_league_tendencies.py` | How the league drafts, which strategies each team used, and each owner's habits | `output/4_league_by_round.csv`, `output/4_team_drafts.csv`, `output/4_owner_profiles.csv` | a few seconds |
+| 4. `4_league_tendencies.py` | How the league drafts, which strategies each team used, and each owner's habits | `output/4_team_drafts.csv`, `output/4_owner_profiles.csv` | a few seconds |
 
 Every file starts with the number of the step that makes it.
 
@@ -43,7 +43,6 @@ open:
 |---|---|---|
 | `output/3_draft_picks.csv` | pick | Each real pick, with the optimal pick for that spot on the row below: year, team, player, ADP, projected and actual points |
 | `output/3_draft_grades.csv` | team and year | Grades, and lineup points compared with the optimal draft |
-| `output/4_league_by_round.csv` | round and position | How often each position goes in each round, and how far from ADP |
 | `output/4_team_drafts.csv` | team and year | Opening picks, strategies (Zero RB, Late QB...), when each position was first taken, and results |
 | `output/4_owner_profiles.csv` | owner with 2+ seasons | Habits, results, and a one-line summary |
 | `data/2_league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |

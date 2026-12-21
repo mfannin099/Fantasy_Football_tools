@@ -27,6 +27,5 @@ PICKS_CSV = OUTPUT_DIR / "3_draft_picks.csv"
 GRADES_CSV = OUTPUT_DIR / "3_draft_grades.csv"
 
 # Step 4: scripts/4_league_tendencies.py
-BY_ROUND_CSV = OUTPUT_DIR / "4_league_by_round.csv"
 TEAM_DRAFTS_CSV = OUTPUT_DIR / "4_team_drafts.csv"
 PROFILES_CSV = OUTPUT_DIR / "4_owner_profiles.csv"

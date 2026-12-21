@@ -148,19 +148,9 @@ up.**
 
 ## Step 4: `scripts/4_league_tendencies.py`
 
-### `output/4_league_by_round.csv`
-
-How the league drafts, all seasons together. **One row per round and
-position**, for every position taken in that round at least once.
-
-| Column | Type | Meaning |
-|---|---|---|
-| `round` | number | Round, 1-14 |
-| `position` | text | QB, RB, WR, TE, K or D/ST |
-| `picks` | number | How many players at this position went in this round, all seasons together |
-| `share_of_round` | number | Those picks as a share of the round's picks, 0-1. A round's shares add up to 1 |
-| `picks_before_adp` | number | The middle (median) picks before ADP. Above 0: the league takes this position earlier than ADP. Blank if none had an ADP |
-| `typical_miss` | number | The median distance from ADP, early or late. Small means picks here are predictable. Blank if none had an ADP |
+League-wide numbers (positions by round, when positions go, reaches against
+ADP, common openings, how each strategy did) are printed when it runs, not
+saved.
 
 ### `output/4_team_drafts.csv`
 
