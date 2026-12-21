@@ -73,6 +73,24 @@ overwrites its preseason projections once games start. All six after the
 playoffs end, for final results. Step 6 again once step 1 has the new season's
 ADP (late summer), for the full watch list.
 
+## The app
+
+A local web page to look through the results. It reads the files steps 1-4
+save, so run those first.
+
+```bash
+uv run streamlit run app/main.py
+```
+
+It opens in your browser. **Look back** shows each owner's grades by season,
+every pick beside the hindsight pick at that spot, how the league did that
+season, and every owner's habits. Its first chart shows where seasons are won:
+how much a team's round 1-3 picks beat what those picks usually return, against
+its points per week.
+
+The app only runs on your computer: it shows league members' names, so don't
+put it online.
+
 ## Setup
 
 1. Install with [uv](https://docs.astral.sh/uv/):
@@ -102,6 +120,7 @@ access is denied, they've probably expired: copy fresh ones.
 | File | What it does |
 |---|---|
 | `scripts/` | The six steps above, numbered in the order to run them |
+| `app/` | The app: `main.py` starts it, and each page is its own file (`look_back.py`) |
 | `fftools/league_data.py` | Our league's drafts, player points, standings and weekly scores (step 1 and 2) |
 | `fftools/adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) |
 | `fftools/lineup.py` | League rules, best lineup, and what a player is worth. Edit this if the rules change |
