@@ -117,13 +117,13 @@ ADP place.
 | `result_score` | number | The same grade as 1-10, scaled like `adp_score` |
 | `result_place` | number | Rank among that season's 12 teams on the results grade. 1 = best |
 | `actual_lineup_points` | number | Season points of the best starting lineup (QB, 2 RB, 2 WR, TE, FLEX, D/ST, K) the team could make from the players it drafted, using full-season totals |
-| `optimal_lineup_points` | number | The same for the team's optimal draft (the `optimal_pick` players): the most it could have had with hindsight, taking each player no more than a round ahead of his ADP |
+| `optimal_lineup_points` | number | The same for the team's roster in the league-wide hindsight redraft (its `optimal_pick` players). Every team redrafts, so this can be below `actual_lineup_points` |
 
 ### `output/3_draft_picks.csv`
 
 Every real pick, with the optimal pick at that spot beside it. **One row per
 pick**, by season, then overall pick. The `optimal_` columns come from
-redrafting each team in hindsight: see **How the optimal draft works** in
+redrafting the whole league in hindsight: see **How the optimal draft works** in
 [draft-grades.md](draft-grades.md).
 
 | Column | Type | Meaning |
@@ -142,7 +142,7 @@ redrafting each team in hindsight: see **How the optimal draft works** in
 | `in_best_lineup` | true/false | True if he's in the best starting lineup of that roster (see `actual_lineup_points`) |
 | `adp_gain` | number | Points gained or lost against ADP: the usual value of his ADP rank minus that of the pick used on him. Above 0 is a bargain, below 0 a reach. A player with no ADP counts as going just after the last one with ADP |
 | `result_gain` | number | His points above replacement (0 at worst) minus the usual value of the pick. Above 0, he returned more than the pick normally does |
-| `optimal_pick` | text | The player the team should have taken at this pick: part of the roster with the best starting lineup it could have drafted, knowing the season's points, from players still on the board and no more than a round ahead of their ADP |
+| `optimal_pick` | text | Who the team should have taken at this pick in the league-wide hindsight redraft. Each player goes once |
 | `optimal_position` | text | His position |
 | `optimal_points` | number | His points that season |
 

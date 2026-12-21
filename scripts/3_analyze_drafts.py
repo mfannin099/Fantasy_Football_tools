@@ -1,9 +1,10 @@
-"""Step 3 of 4: grade every draft, find the optimal ones, and save it all as CSVs.
+"""Step 3 of 4: grade every draft, redraft the league, and save it all as CSVs.
 
   output/3_draft_grades.csv  one row per team and season: its grades, and its
-                             lineup points compared with its optimal draft
+                             lineup points compared with its redraft
   output/3_draft_picks.csv   one row per pick: who the team took, and beside it
-                             the optimal pick at that spot (fftools/optimal.py)
+                             who should have gone there in a league-wide
+                             hindsight redraft (fftools/optimal.py)
 
 docs/data-dictionary.md explains every column. Needs step 1 first.
 
@@ -79,7 +80,7 @@ def all_picks(
     for _, roster in picks.groupby(TEAM):
         picks.loc[roster.index, "in_best_lineup"] = best_lineup(roster)
     picks = add_gains(picks, player_points, adp)
-    optimal = optimal_drafts(drafts, player_points, adp)
+    optimal = optimal_drafts(drafts, player_points)
     picks = picks.merge(optimal, on=[*TEAM, "overall_pick"], how="left")
     return picks.sort_values(["season", "overall_pick"])
 

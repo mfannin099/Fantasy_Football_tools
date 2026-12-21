@@ -29,21 +29,27 @@ They're separate because a good decision can still turn out badly.
 
 ## How the optimal draft works
 
-One team redrafts knowing how the season turned out, while the other 11 make
-the picks they really made. It aims for the starting lineup with the most
-season points. At each of its picks a player counts as an option if:
+The whole league redrafts in the real draft order, every team knowing how the
+season turned out. Each player can be taken only once, so it reads like a real
+draft: what should have happened.
 
-- he was still on the board in the real draft, and
-- his ADP rank is no more than one round (12 picks) after the pick, so it
-  wouldn't have been a wild reach. Players who fell past their ADP count too.
+At each pick, the team on the clock takes the player who adds the most to its
+starting lineup (QB, 2 RB, 2 WR, TE, FLEX, D/ST, K). Value is points above
+replacement, so a 300-point RB counts for more than a 300-point QB. If nobody
+improves the lineup, it fills an empty starting spot, or else takes the most
+valuable RB, WR or TE left for the bench. With its last picks it fills any
+starting spot still empty.
 
-Players with no ADP count only in the last round. Kickers and defenses have no
-ADP limit. The player the team really took is always an option at that pick,
-so the optimal draft is never worse than the real one.
+There's no ADP limit: anyone left can go at any pick. The one exception is
+kickers and defenses, which can't go before round 10, since no league takes
+them sooner. (A one-round ADP limit was tried: in a full redraft it left each
+pick with only the busts nobody wanted, and early slots beat late ones by
+about 400 lineup points.)
 
 The result is `optimal_pick` in `3_draft_picks.csv`, one per real pick. Every
-team is solved on its own, so the same player can be in several optimal
-drafts. It's a ceiling, not something anyone could have planned.
+team drafts smarter, not only yours, so a team's redraft can score less than
+its real draft did. Each team takes the best player for it now, rather than
+planning its later picks.
 
 ## What it shows so far
 
