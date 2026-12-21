@@ -12,7 +12,15 @@ FIRST_SEASON = 2016  # two seasons before ESPN's first ADP season (2018)
 
 
 def _weekly(seasons: list[int]) -> pd.DataFrame:
-    stats = nfl.load_player_stats(seasons, summary_level="week").to_pandas()
+    try:
+        stats = nfl.load_player_stats(seasons, summary_level="week")
+    except ConnectionError:
+        # nflverse has no file for a season until its games start, e.g. the
+        # summer that season's ADP comes out. Only the newest season may be
+        # missing: if an older one fails too, that's a real error.
+        print(f"nflverse has no {seasons[-1]} stats yet; using up to {seasons[-2]}.")
+        stats = nfl.load_player_stats(seasons[:-1], summary_level="week")
+    stats = stats.to_pandas()
     return stats[stats["season_type"] == "REG"]
 
 
