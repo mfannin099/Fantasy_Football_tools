@@ -1,12 +1,13 @@
 # Data dictionary
 
-Every file the four steps write, in the order they make them. Each file name
-starts with the number of the step that makes it. `data/` holds the downloads
-(steps 1 and 2); `output/` holds the analysis (steps 3 and 4). Both folders are
-gitignored because they hold league members' names.
+Every file the steps write, in the order they make them. Each file name starts
+with the number of the step that makes it. `data/` holds the downloads (steps 1
+and 2); `output/` holds the analysis (steps 3 and 4). Step 5 only prints. Both
+folders are gitignored because they hold league members' names.
 
-How the grades and strategies are worked out is in
-[draft-grades.md](draft-grades.md) and [league-tendencies.md](league-tendencies.md).
+How the grades, strategies and winning analysis are worked out is in
+[draft-grades.md](draft-grades.md), [league-tendencies.md](league-tendencies.md)
+and [winning-analysis.md](winning-analysis.md).
 
 ## Terms used in several files
 
@@ -90,9 +91,29 @@ How every team finished. **One row per team per season.**
 | `wins`, `losses`, `ties` | number | Regular-season record. 15 games in 2022, 14 since |
 | `points_for` | number | Fantasy points the team scored in the regular season |
 | `points_against` | number | Fantasy points scored against it in the regular season |
-| `regular_season_place` | number | Place at the end of the regular season (the playoff seed), 1-12 |
-| `made_playoffs` | true/false | True if it was in the top 6 |
+| `regular_season_place` | number | ESPN's playoff seed at the end of the regular season, 1-12 |
+| `made_playoffs` | true/false | True if the team played in the winners' bracket. Taken from the bracket, not the seed: in 2025 ESPN seeded a consolation team 6th and the team that really got in 7th. Before the playoffs start, the top 6 seeds |
 | `final_place` | number | Place after the playoffs, 1-12. 1 = champion. Blank until `season_over` |
+
+### `data/2_league_matchups.csv`
+
+Every game, playoffs included. **One row per team per week**, so each game
+appears twice: once from each side. A week still being played is left out.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | Season |
+| `week` | number | ESPN's matchup week. The regular season is weeks 1-15 in 2022, 1-14 since |
+| `game` | text | `regular`, `playoffs` (the winners' bracket) or `consolation` (every other playoff-week game, including 3rd and 5th place) |
+| `owner` | text | Team's owner (see **owner**) |
+| `team_name` | text | The team's name that season |
+| `points` | number | The team's score that week. Blank on a bye |
+| `opponent` | text | The opposing team's owner. Blank on a bye |
+| `opponent_points` | number | The opponent's score. Blank on a bye |
+| `result` | text | `W`, `L`, `T`, or `bye` (a top seed's first playoff week) |
+
+Its regular-season weeks add up to the wins and points in
+`2_league_standings.csv`.
 
 ---
 

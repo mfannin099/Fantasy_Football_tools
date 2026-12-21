@@ -1,32 +1,39 @@
-"""Step 2 of 4: download every season's league standings.
+"""Step 2 of 5: download every season's league standings and weekly scores.
 
   data/2_league_standings.csv  one row per team per season: record, points
                                and where it finished. Join it to the drafts
                                on season and owner.
+  data/2_league_matchups.csv   one row per team per week: its score, its
+                               opponent's and the result, playoffs included
 
-Step 4 joins it to the drafts. docs/data-dictionary.md explains every column.
-Rerun it once the playoffs end.
+Steps 4 and 5 join them to the drafts. docs/data-dictionary.md explains every
+column. Rerun it once the playoffs end.
 
-    uv run scripts/2_get_standings.py    # a few seconds
+    uv run scripts/2_get_standings.py    # under a minute
 """
 
 import pandas as pd
 
-from fftools.league_data import connect, standings_df
-from fftools.paths import DATA_DIR, STANDINGS_CSV
+from fftools.league_data import connect, matchups_df, standings_df
+from fftools.paths import DATA_DIR, MATCHUPS_CSV, STANDINGS_CSV
 
 
 def main() -> None:
     DATA_DIR.mkdir(exist_ok=True)
     current = connect()
-    seasons = []
+    seasons, weeks = [], []
     for year in sorted([*current.previousSeasons, current.year]):
         league = current if year == current.year else connect(year)
         season = standings_df(league)
+        matchups = matchups_df(league)
         status = "final" if season["season_over"].all() else "in progress"
-        print(f"  {year}: {len(season)} teams, {status}")
+        print(
+            f"  {year}: {len(season)} teams, {matchups['week'].max()} weeks, {status}"
+        )
         seasons.append(season)
+        weeks.append(matchups)
     pd.concat(seasons).to_csv(STANDINGS_CSV, index=False)
+    pd.concat(weeks).to_csv(MATCHUPS_CSV, index=False)
     print("Saved to data/. Next: uv run scripts/3_analyze_drafts.py")
 
 

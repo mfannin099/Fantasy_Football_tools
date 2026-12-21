@@ -1,7 +1,7 @@
 # Fantasy_Football_tools
 
 Grades every draft our league has had on ESPN (2022 on), works out what the best
-possible draft would have been, and saves both as CSVs to analyze.
+possible draft would have been, and tests what in a draft goes with winning.
 
 The league: 12 teams, full PPR, redraft. Starters are QB, 2 RB, 2 WR, TE, FLEX,
 D/ST and K.
@@ -26,12 +26,17 @@ uv run scripts/3_analyze_drafts.py
 uv run scripts/4_league_tendencies.py
 ```
 
+```bash
+uv run scripts/5_winning_analysis.py
+```
+
 | Step | What it does | Saves | Time |
 |---|---|---|---|
 | 1. `1_get_data.py` | Downloads every draft, every player's points, ADP and projections | `data/1_league_drafts.csv`, `data/1_league_player_points.csv`, `data/1_adp_and_projections.csv` | under a minute |
-| 2. `2_get_standings.py` | Downloads every season's standings | `data/2_league_standings.csv` | a few seconds |
+| 2. `2_get_standings.py` | Downloads every season's standings and weekly scores | `data/2_league_standings.csv`, `data/2_league_matchups.csv` | under a minute |
 | 3. `3_analyze_drafts.py` | Grades each draft and redrafts the league in hindsight | `output/3_draft_grades.csv`, `output/3_draft_picks.csv` | a few seconds |
 | 4. `4_league_tendencies.py` | How the league drafts, which strategies each team used, and each owner's habits | `output/4_team_drafts.csv`, `output/4_owner_profiles.csv` | a few seconds |
+| 5. `5_winning_analysis.py` | Tests what goes with winning: points vs schedule luck, the playoffs, every draft factor and strategy, owners, and what champions had in common | nothing: it prints | a few seconds |
 
 Every file starts with the number of the step that makes it.
 
@@ -46,14 +51,16 @@ open:
 | `output/4_team_drafts.csv` | team and year | Opening picks, strategies (Zero RB, Late QB...), when each position was first taken, and results |
 | `output/4_owner_profiles.csv` | owner with 2+ seasons | Habits, results, and a one-line summary |
 | `data/2_league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |
+| `data/2_league_matchups.csv` | team and week | Its score, its opponent and their score, and the result, playoffs included |
 
 The [data dictionary](docs/data-dictionary.md) describes every column of every
 file. [docs/draft-grades.md](docs/draft-grades.md) explains how the grades work,
-and [docs/league-tendencies.md](docs/league-tendencies.md) the strategy rules
-and owner summaries. To join files, use `season` and `owner`: team names change.
+[docs/league-tendencies.md](docs/league-tendencies.md) the strategy rules and
+owner summaries, and [docs/winning-analysis.md](docs/winning-analysis.md) the
+statistics behind step 5. To join files, use `season` and `owner`: team names change.
 
 **When to rerun:** steps 1 and 3 right before each draft, because ESPN
-overwrites its preseason projections once games start. All four after the
+overwrites its preseason projections once games start. All five after the
 playoffs end, for final results.
 
 ## Setup
@@ -84,13 +91,15 @@ access is denied, they've probably expired: copy fresh ones.
 
 | File | What it does |
 |---|---|
-| `scripts/` | The four steps above, numbered in the order to run them |
-| `fftools/league_data.py` | Our league's drafts, player points and standings (step 1 and 2) |
+| `scripts/` | The five steps above, numbered in the order to run them |
+| `fftools/league_data.py` | Our league's drafts, player points, standings and weekly scores (step 1 and 2) |
 | `fftools/adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) |
 | `fftools/lineup.py` | League rules, best lineup, and what a player is worth. Edit this if the rules change |
 | `fftools/grades.py` | Draft grades (step 3) |
 | `fftools/optimal.py` | The hindsight redraft (step 3) |
 | `fftools/tendencies.py` | Draft strategies and owner habits (step 4) |
+| `fftools/winning.py` | One row per team-season, all-play luck, schedule simulations (step 5) |
+| `fftools/stats.py` | Small-sample tests: rank correlation, shuffles, bootstrap, q-values (step 5) |
 | `fftools/paths.py` | Every file's name and folder |
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're

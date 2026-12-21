@@ -119,6 +119,7 @@ def standings_df(league: League) -> pd.DataFrame:
     """
     teams = league.teams
     over = all(team.final_standing for team in teams)
+    in_playoffs = playoff_teams(league)
     return pd.DataFrame(
         [
             {
@@ -132,9 +133,74 @@ def standings_df(league: League) -> pd.DataFrame:
                 "points_for": round(team.points_for, 2),
                 "points_against": team.points_against,
                 "regular_season_place": team.standing,
-                "made_playoffs": team.standing <= league.settings.playoff_team_count,
+                "made_playoffs": team.team_id in in_playoffs,
                 "final_place": team.final_standing if over else None,
             }
             for team in teams
         ]
     ).sort_values("regular_season_place")
+
+
+def _bracket(league: League, week: int) -> dict[int, str]:
+    """Team id -> "playoffs" or "consolation" for one playoff week."""
+    games = {}
+    for box in league.box_scores(week):
+        game = "playoffs" if box.matchup_type == "WINNERS_BRACKET" else "consolation"
+        for team in (box.home_team, box.away_team):
+            if hasattr(team, "team_id"):  # the empty side of a bye is 0
+                games[team.team_id] = game
+    return games
+
+
+def playoff_teams(league: League) -> set[int]:
+    """Ids of the teams in the winners' bracket.
+
+    Taken from the bracket itself, not ESPN's seed: the seed has once put a
+    team in 6th that really played in the consolation games. Before the
+    playoffs start, the top seeds stand in.
+    """
+    first = league.settings.reg_season_count + 1
+    if league.currentMatchupPeriod < first:
+        cut = league.settings.playoff_team_count
+        return {team.team_id for team in league.teams if team.standing <= cut}
+    bracket = _bracket(league, first)
+    return {team_id for team_id, game in bracket.items() if game == "playoffs"}
+
+
+def matchups_df(league: League) -> pd.DataFrame:
+    """One row per team per week played: its score, its opponent's and the
+    result. `game` says whether the week was regular season, playoffs or
+    consolation. A week still being played is left out."""
+    regular = league.settings.reg_season_count
+    by_id = {team.team_id: team for team in league.teams}
+    weeks = len(league.teams[0].schedule)
+    brackets = {
+        week: _bracket(league, week)
+        for week in range(regular + 1, weeks + 1)
+        if week <= league.currentMatchupPeriod
+    }
+    rows = []
+    for team in league.teams:
+        games = zip(team.schedule, team.scores, team.outcomes, strict=True)
+        for week, (opponent, points, outcome) in enumerate(games, start=1):
+            bye = opponent.team_id == team.team_id
+            if outcome == "U" and not (bye and week in brackets):
+                continue
+            rows.append(
+                {
+                    "season": league.year,
+                    "week": week,
+                    "game": (
+                        "regular" if week <= regular else brackets[week][team.team_id]
+                    ),
+                    "owner": owner_name(team),
+                    "team_name": team.team_name,
+                    "points": None if bye else points,
+                    "opponent": None if bye else owner_name(opponent),
+                    "opponent_points": (
+                        None if bye else by_id[opponent.team_id].scores[week - 1]
+                    ),
+                    "result": "bye" if bye else outcome,
+                }
+            )
+    return pd.DataFrame(rows).sort_values(["week", "game", "owner"])

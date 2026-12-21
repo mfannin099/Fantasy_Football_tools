@@ -4,6 +4,7 @@ makes it.
   data/    downloads from steps 1 and 2: *_league_* from our ESPN league,
            1_adp_and_projections from public sites
   output/  the finished analysis from steps 3 and 4, for you to open
+           (step 5 only prints)
 
 Both are gitignored: they hold league members' names.
 """
@@ -21,6 +22,7 @@ ADP_CSV = DATA_DIR / "1_adp_and_projections.csv"
 
 # Step 2: scripts/2_get_standings.py
 STANDINGS_CSV = DATA_DIR / "2_league_standings.csv"
+MATCHUPS_CSV = DATA_DIR / "2_league_matchups.csv"
 
 # Step 3: scripts/3_analyze_drafts.py
 PICKS_CSV = OUTPUT_DIR / "3_draft_picks.csv"

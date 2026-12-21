@@ -1,4 +1,4 @@
-"""Step 4 of 4: how our league drafts, and each owner's habits.
+"""Step 4 of 5: how our league drafts, and each owner's habits.
 
   output/4_team_drafts.csv     one row per team and season: opening picks,
                                strategies, when each position was first
@@ -114,6 +114,7 @@ def main() -> None:
     teams.to_csv(TEAM_DRAFTS_CSV, index=False)
     profiles.to_csv(PROFILES_CSV, index=False)
     print("\nSaved output/4_team_drafts.csv and output/4_owner_profiles.csv")
+    print("Next: uv run scripts/5_winning_analysis.py")
 
 
 if __name__ == "__main__":
