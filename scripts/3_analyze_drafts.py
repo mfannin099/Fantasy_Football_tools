@@ -1,4 +1,4 @@
-"""Step 3 of 6: grade every draft, redraft the league, and save it all as CSVs.
+"""Step 3 of 7: grade every draft, redraft the league, and save it all as CSVs.
 
   output/3_draft_grades.csv  one row per team and season: its grades, and its
                              lineup points compared with its redraft

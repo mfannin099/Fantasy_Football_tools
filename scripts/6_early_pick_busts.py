@@ -1,4 +1,4 @@
-"""Step 6 of 6: which round 1-3 picks bust, and the warning signs before the draft.
+"""Step 6 of 7: which round 1-3 picks bust, and the warning signs before the draft.
 
 A bust is an early pick (top 36 by ADP) who finished 12 or more places worse at
 his position than he was drafted: drafted as RB6, finished RB18 or worse.
@@ -362,6 +362,7 @@ def main() -> None:
     check = predictive_check(done)
     checklist(tests, check)
     next_draft(adp, nfl, tests)
+    print("\nNext: uv run scripts/7_build_draft_board.py")
 
 
 if __name__ == "__main__":

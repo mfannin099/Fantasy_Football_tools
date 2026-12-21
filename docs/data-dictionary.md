@@ -2,7 +2,7 @@
 
 Every file the steps write, in the order they make them. Each file name starts
 with the number of the step that makes it. `data/` holds the downloads (steps 1,
-2 and 6); `output/` holds the analysis (steps 3, 4 and 6). Step 5 only prints. Both
+2 and 6); `output/` holds the analysis (steps 3, 4, 6 and 7). Step 5 only prints. Both
 folders are gitignored because they hold league members' names.
 
 How the grades, strategies and winning analysis are worked out is in
@@ -74,6 +74,19 @@ to learn from. **One row per player per season.**
 | `adp` | number | Average draft position (see **ADP**). Blank if he wasn't being drafted |
 | `adp_rank` | number | His place in ADP order (see **ADP rank**). Blank if no ADP |
 | `season_over` | true/false | True once the season's fantasy weeks are all played, so points are final |
+
+### `data/1_board_snapshots.csv`
+
+Dated copies of the coming season's ADP and ESPN projections, so the board can
+be rebuilt as it stood on draft day. Each run of step 1 adds one before that
+season's games start; a second run on the same day replaces that day's copy.
+Starts with 2027: earlier seasons can't be recovered. **One row per player per
+copy.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season`, `player_id`, `player`, `position`, `adp`, `adp_rank`, `projected_points` | | As in `1_adp_and_projections.csv`, on the day of the copy |
+| `snapshot_date` | date | The day step 1 made the copy |
 
 ---
 
@@ -276,3 +289,45 @@ season's ADP, it's that season's top 36.
 | `key_signs` | number | How many of his signs are ones that went with more busts in the past (the "mark down" and "tiebreaker" signs step 6 prints) |
 | `warning_signs` | text | Every warning sign he has, separated by `;` |
 
+---
+
+## Step 7: `scripts/7_build_draft_board.py`
+
+### `output/7_draft_board.csv`
+
+The draft board the app's planner and mock draft use. **One row per player with
+ADP, per season**, by season then ADP rank.
+
+A player's **range of outcomes** comes from players at his position with a
+nearby ADP in other finished seasons: within 3 places at his position, or 30%
+of his place if that's wider (RB15 is compared with RB11-RB19). It uses only
+cost and position, so a rookie gets one the same way a veteran does. A season
+is always left out of its own range, so the 2024 board doesn't know how 2024
+went. Values are points above a free pickup, 0 at worst, on today's 17-week
+scale. Kickers and defenses have a cost but no range: ESPN's public scoring
+doesn't match ours for them.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | The draft it's for |
+| `season_over` | true/false | True once the season's points are final. The results columns are blank until then |
+| `player_id` | number | ESPN's player id |
+| `player`, `position` | text | Player and ESPN position |
+| `adp`, `adp_rank` | number | See **ADP** and **ADP rank** |
+| `round` | number | The round his ADP rank falls in, in a 12-team draft |
+| `adp_pos_rank` | number | His place at his position by ADP: 6 = RB6. His **cost** |
+| `projected_points` | number | ESPN's preseason projection. Blank for 2023 and 2026 |
+| `proj_rank` | number | His place at his position by ESPN's projection, among everyone ESPN projected |
+| `espn_vs_cost` | number | `proj_rank` minus `adp_pos_rank`. 6 or more means ESPN ranks him well below his cost, the one warning sign that went with busts |
+| `value_low`, `value_mid`, `value_high` | number | His range of outcomes: the 10th, 50th and 90th percentile of what similar players returned |
+| `bust_rate` | number | Share of similar players who busted (finished 12+ places below their cost at their position), 0-1 |
+| `similar_players` | number | How many players his range and bust rate come from |
+| `rookie` | true/false | His first NFL season. Before a season's games, a player with no NFL stats at all counts as a rookie |
+| `age` | number | Age on 1 September of the season |
+| `red_flags` | number | How many of step 6's warning signs he has |
+| `warning_signs` | text | Those signs, short, separated by `,` |
+| `espn_lower`, `proven` | 1/0 | Two signs on their own: ESPN ranks him 6+ places below his cost, and he finished at or above his cost last season in 14+ games. Blank where unknown |
+| `actual_points` | number | His points that season |
+| `value` | number | His points above a free pickup that season, 0 at worst, scaled like the range |
+| `finish_rank` | number | His place at his position by points |
+| `bust` | true/false | True if he finished 12+ places below his cost at his position |

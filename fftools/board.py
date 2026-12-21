@@ -1,0 +1,143 @@
+"""The draft board: every player with ADP, what he costs, and what he might return.
+
+One row per player per season. A player's range of outcomes comes from players
+at his position with a nearby ADP in other finished seasons: what they returned
+in points above replacement. It uses only cost and position, so a rookie gets a
+range the same way a veteran does.
+
+A season never learns from itself: the 2024 board is built from the other
+finished seasons only, so a mock draft of 2024 doesn't know how 2024 went.
+"""
+
+import numpy as np
+import pandas as pd
+
+from fftools.adp_projections import last_week
+from fftools.busts import POSITIONS, RED_FLAGS, SHORT, finish_ranks, is_bust, signs
+from fftools.lineup import TEAMS, above_replacement
+
+LOW, HIGH = 0.1, 0.9  # the range runs from the 10th to the 90th percentile
+NEAR_SPOTS = 3  # similar players: at least this many places either side...
+NEAR_SHARE = 0.3  # ...or this share of his place at his position, if wider
+
+
+def _costs_and_results(adp: pd.DataFrame) -> pd.DataFrame:
+    """Every player with ADP: his cost, ESPN's rank, and how he did."""
+    adp = adp.reset_index(drop=True)
+    by_pos = adp.groupby(["season", "position"])
+    adp["adp_pos_rank"] = by_pos["adp"].rank(method="first")
+    # ESPN's rank and the finish are among everyone, with ADP or not.
+    adp["proj_rank"] = by_pos["projected_points"].rank(ascending=False, method="first")
+    adp["finish_rank"] = finish_ranks(adp)
+    # Points above a free pickup, 0 at worst: a bust gets dropped. Seasons
+    # before 2021 were a week shorter, so they're put on today's scale.
+    value = above_replacement(adp, adp).clip(lower=0)
+    adp["value"] = value * [17 / last_week(year) for year in adp["season"]]
+    board = adp[adp["adp"].notna()].copy()
+    # ESPN's public scoring only matches our league's for these.
+    skill = board["position"].isin(POSITIONS)
+    board.loc[~skill, ["value", "finish_rank"]] = np.nan
+    board["bust"] = is_bust(board["adp_pos_rank"], board["finish_rank"]).where(skill)
+    board.loc[~board["season_over"], ["value", "finish_rank", "bust"]] = np.nan
+    board["round"] = np.ceil(board["adp_rank"] / TEAMS).astype(int)
+    board["espn_vs_cost"] = board["proj_rank"] - board["adp_pos_rank"]
+    return board
+
+
+def _ranges(board: pd.DataFrame) -> pd.DataFrame:
+    """Each player's range of outcomes and bust rate, from similar players."""
+    history = board[board["season_over"] & board["position"].isin(POSITIONS)]
+    rows = {}
+    for (season, position), group in board.groupby(["season", "position"]):
+        if position not in POSITIONS:
+            continue
+        pool = history[
+            (history["position"] == position) & (history["season"] != season)
+        ]
+        for index, rank in group["adp_pos_rank"].items():
+            near = max(NEAR_SPOTS, NEAR_SHARE * rank)
+            similar = pool[(pool["adp_pos_rank"] - rank).abs() <= near]
+            if similar.empty:
+                continue
+            low, mid, high = np.quantile(similar["value"], [LOW, 0.5, HIGH])
+            rows[index] = {
+                "value_low": low,
+                "value_mid": mid,
+                "value_high": high,
+                "bust_rate": similar["bust"].mean(),
+                "similar_players": len(similar),
+            }
+    return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def _warning_signs(board: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
+    """Step 6's warning signs for every QB, RB, WR and TE on the board."""
+    skill = board[board["position"].isin(POSITIONS)]
+    flagged = signs(
+        skill[["season", "player_id", "position", "adp_pos_rank", "proj_rank"]], nfl
+    )
+    text = flagged.apply(
+        lambda row: ", ".join(SHORT[key] for key in RED_FLAGS if row[key] == 1), axis=1
+    )
+    return pd.DataFrame(
+        {
+            "rookie": flagged["is_rookie"],
+            "age": flagged["age"].round(1),
+            "red_flags": flagged["red_flags"],
+            "warning_signs": text,
+            "espn_lower": flagged["espn_lower"],
+            "proven": flagged["proven"],
+        },
+        index=skill.index,
+    )
+
+
+COLUMNS = [
+    "season",
+    "season_over",
+    "player_id",
+    "player",
+    "position",
+    "adp",
+    "adp_rank",
+    "round",
+    "adp_pos_rank",
+    "projected_points",
+    "proj_rank",
+    "espn_vs_cost",
+    "value_low",
+    "value_mid",
+    "value_high",
+    "bust_rate",
+    "similar_players",
+    "rookie",
+    "age",
+    "red_flags",
+    "warning_signs",
+    "espn_lower",
+    "proven",
+    "actual_points",
+    "value",
+    "finish_rank",
+    "bust",
+]
+
+
+def draft_board(adp: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
+    """The board for every season with ADP, by season then ADP.
+
+    `adp` is step 1's ADP and projections, `nfl` step 6's NFL player seasons.
+    """
+    board = _costs_and_results(adp)
+    board = board.join(_ranges(board)).join(_warning_signs(board, nfl))
+    board["player_id"] = board["player_id"].astype("Int64")
+    board["similar_players"] = board["similar_players"].astype("Int64")
+    board["red_flags"] = board["red_flags"].astype("Int64")
+    for column in ["value_low", "value_mid", "value_high", "value"]:
+        board[column] = board[column].round(1)
+    board["bust_rate"] = board["bust_rate"].round(3)
+    return (
+        board[COLUMNS]
+        .sort_values(["season", "adp_rank", "player"])
+        .reset_index(drop=True)
+    )

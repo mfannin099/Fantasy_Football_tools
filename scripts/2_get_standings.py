@@ -1,4 +1,4 @@
-"""Step 2 of 6: download every season's league standings and weekly scores.
+"""Step 2 of 7: download every season's league standings and weekly scores.
 
   data/2_league_standings.csv  one row per team per season: record, points
                                and where it finished. Join it to the drafts

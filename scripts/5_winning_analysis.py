@@ -1,4 +1,4 @@
-"""Step 5 of 6: what in the draft goes with winning, if anything.
+"""Step 5 of 7: what in the draft goes with winning, if anything.
 
 Prints, saves nothing. Opens with the short version, then the detail:
   1. Scoring and luck  how much scoring decides wins, and how much is the

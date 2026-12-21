@@ -103,6 +103,10 @@ def signs(players: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
 
     out["age"] = age_on(ids.map(born["birth_date"]), out["season"])
     rookie_year = ids.map(born["rookie_season"]).fillna(ids.map(first_nfl_season))
+    # Before a season's games, its rookies have no NFL stats at all, so a
+    # player with none in any season is taken to be a rookie.
+    upcoming = out["season"].where(out["season"] > season_games.index.max())
+    rookie_year = rookie_year.fillna(upcoming)
     out["is_rookie"] = (rookie_year >= out["season"]).to_numpy()
 
     for lag, name in [(1, "last"), (2, "two_ago")]:

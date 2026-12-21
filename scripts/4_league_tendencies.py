@@ -1,4 +1,4 @@
-"""Step 4 of 6: how our league drafts, and each owner's habits.
+"""Step 4 of 7: how our league drafts, and each owner's habits.
 
   output/4_team_drafts.csv     one row per team and season: opening picks,
                                strategies, when each position was first

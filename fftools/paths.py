@@ -2,9 +2,9 @@
 makes it.
 
   data/    downloads: *_league_* from our ESPN league (steps 1 and 2),
-           1_adp_and_projections from public sites, 6_nfl_player_seasons
-           from nflverse
-  output/  the finished analysis from steps 3, 4 and 6, for you to open
+           1_adp_and_projections and 1_board_snapshots from public sites,
+           6_nfl_player_seasons from nflverse
+  output/  the finished analysis from steps 3, 4, 6 and 7, for you to open
            (step 5 only prints)
 
 Both are gitignored: they hold league members' names.
@@ -20,6 +20,7 @@ OUTPUT_DIR = ROOT / "output"
 LEAGUE_DRAFTS_CSV = DATA_DIR / "1_league_drafts.csv"
 PLAYER_POINTS_CSV = DATA_DIR / "1_league_player_points.csv"
 ADP_CSV = DATA_DIR / "1_adp_and_projections.csv"
+BOARD_SNAPSHOTS_CSV = DATA_DIR / "1_board_snapshots.csv"
 
 # Step 2: scripts/2_get_standings.py
 STANDINGS_CSV = DATA_DIR / "2_league_standings.csv"
@@ -36,3 +37,6 @@ PROFILES_CSV = OUTPUT_DIR / "4_owner_profiles.csv"
 # Step 6: early-pick bust vetting
 NFL_SEASONS_CSV = DATA_DIR / "6_nfl_player_seasons.csv"
 WATCH_LIST_CSV = OUTPUT_DIR / "6_early_pick_watch_list.csv"
+
+# Step 7: scripts/7_build_draft_board.py
+DRAFT_BOARD_CSV = OUTPUT_DIR / "7_draft_board.csv"

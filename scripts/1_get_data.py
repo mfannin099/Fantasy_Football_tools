@@ -1,13 +1,15 @@
-"""Step 1 of 6: download everything the draft analysis needs.
+"""Step 1 of 7: download everything the draft analysis needs.
 
   data/1_league_drafts.csv          every pick in every draft our league has had
   data/1_league_player_points.csv   season points for every NFL player, drafted
                                     or not
   data/1_adp_and_projections.csv    ADP, projected and actual points since 2018
+  data/1_board_snapshots.csv        a dated copy of the coming season's ADP and
+                                    projections, added each run before it starts
 
-docs/data-dictionary.md explains every column. Run it right before each draft
-too: ESPN overwrites its preseason projections once games start. Good ones
-saved here earlier are kept.
+docs/data-dictionary.md explains every column. Run it a few times in August
+and on draft morning: ESPN overwrites its preseason projections once games
+start, and the dated copies keep the board as it stood on draft day.
 
     uv run scripts/1_get_data.py    # under a minute
 """
@@ -18,7 +20,15 @@ import pandas as pd
 
 from fftools.adp_projections import FIRST_SEASON, season_adp_projections
 from fftools.league_data import connect, player_points_df, season_draft_df
-from fftools.paths import ADP_CSV, DATA_DIR, LEAGUE_DRAFTS_CSV, PLAYER_POINTS_CSV
+from fftools.paths import (
+    ADP_CSV,
+    BOARD_SNAPSHOTS_CSV,
+    DATA_DIR,
+    LEAGUE_DRAFTS_CSV,
+    PLAYER_POINTS_CSV,
+)
+
+SNAPSHOT_COLUMNS = ["season", "player_id", "player", "position", "adp", "adp_rank"]
 
 
 def get_league() -> None:
@@ -49,6 +59,27 @@ def get_adp_projections() -> None:
         )
         seasons.append(season)
     pd.concat(seasons).to_csv(ADP_CSV, index=False)
+    snapshot(seasons[-1])
+
+
+def snapshot(season: pd.DataFrame) -> None:
+    """Add today's copy of a season's ADP and projections, if it hasn't started.
+
+    Once games are played, ADP and projections no longer show what was known on
+    draft day, so nothing is added. A second run on the same day replaces that
+    day's copy.
+    """
+    year = int(season["season"].iloc[0])
+    if season["actual_points"].fillna(0).ne(0).any():
+        return
+    today = date.today().isoformat()
+    rows = season[[*SNAPSHOT_COLUMNS, "projected_points"]].assign(snapshot_date=today)
+    if BOARD_SNAPSHOTS_CSV.exists():
+        saved = pd.read_csv(BOARD_SNAPSHOTS_CSV)
+        saved = saved[~((saved["snapshot_date"] == today) & (saved["season"] == year))]
+        rows = pd.concat([saved, rows])
+    rows.to_csv(BOARD_SNAPSHOTS_CSV, index=False)
+    print(f"  Saved today's copy of the {year} board to {BOARD_SNAPSHOTS_CSV.name}")
 
 
 def main() -> None:

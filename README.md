@@ -1,8 +1,9 @@
 # Fantasy_Football_tools
 
 Grades every draft our league has had on ESPN (2022 on), works out what the best
-possible draft would have been, tests what in a draft goes with winning, and
-flags the round 1-3 picks most likely to bust.
+possible draft would have been, tests what in a draft goes with winning, flags
+the round 1-3 picks most likely to bust, and builds a draft board for planning
+the next draft.
 
 The league: 12 teams, full PPR, redraft. Starters are QB, 2 RB, 2 WR, TE, FLEX,
 D/ST and K.
@@ -35,14 +36,19 @@ uv run scripts/5_winning_analysis.py
 uv run scripts/6_early_pick_busts.py
 ```
 
+```bash
+uv run scripts/7_build_draft_board.py
+```
+
 | Step | What it does | Saves | Time |
 |---|---|---|---|
-| 1. `1_get_data.py` | Downloads every draft, every player's points, ADP and projections | `data/1_league_drafts.csv`, `data/1_league_player_points.csv`, `data/1_adp_and_projections.csv` | under a minute |
+| 1. `1_get_data.py` | Downloads every draft, every player's points, ADP and projections | `data/1_league_drafts.csv`, `data/1_league_player_points.csv`, `data/1_adp_and_projections.csv`, and before a season starts `data/1_board_snapshots.csv` | under a minute |
 | 2. `2_get_standings.py` | Downloads every season's standings and weekly scores | `data/2_league_standings.csv`, `data/2_league_matchups.csv` | under a minute |
 | 3. `3_analyze_drafts.py` | Grades each draft and redrafts the league in hindsight | `output/3_draft_grades.csv`, `output/3_draft_picks.csv` | a few seconds |
 | 4. `4_league_tendencies.py` | How the league drafts, which strategies each team used, and each owner's habits | `output/4_team_drafts.csv`, `output/4_owner_profiles.csv` | a few seconds |
 | 5. `5_winning_analysis.py` | Tests what goes with winning: points vs schedule luck, the playoffs, every draft factor and strategy, owners, and what champions had in common | nothing: it prints | a few seconds |
 | 6. `6_early_pick_busts.py` | How often round 1-3 picks bust, which warning signs before the draft go with busts, a draft-day checklist, and a watch list for the next draft | `data/6_nfl_player_seasons.csv`, `output/6_early_pick_watch_list.csv` | a few seconds |
+| 7. `7_build_draft_board.py` | Every player with ADP each season: his cost, his range of outcomes and bust rate from similar players, and his warning signs. Checks the ranges on seasons they didn't learn from | `output/7_draft_board.csv` | a few seconds |
 
 Every file starts with the number of the step that makes it.
 
@@ -59,6 +65,7 @@ open:
 | `output/4_owner_profiles.csv` | owner with 2+ seasons | Habits, results, and a one-line summary |
 | `data/2_league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |
 | `output/6_early_pick_watch_list.csv` | player likely to go in rounds 1-3 next draft | Age, last season's finish and games missed, and every warning sign |
+| `output/7_draft_board.csv` | player with ADP, per season | Cost, ESPN's rank, range of outcomes, bust rate, warning signs and rookies, and how he did once the season is over |
 | `data/2_league_matchups.csv` | team and week | Its score, its opponent and their score, and the result, playoffs included |
 
 The [data dictionary](docs/data-dictionary.md) describes every column of every
@@ -68,10 +75,11 @@ owner summaries, [docs/winning-analysis.md](docs/winning-analysis.md) the
 statistics behind step 5, and [docs/early-pick-busts.md](docs/early-pick-busts.md)
 the bust rule and warning signs in step 6. To join files, use `season` and `owner`: team names change.
 
-**When to rerun:** steps 1 and 3 right before each draft, because ESPN
-overwrites its preseason projections once games start. All six after the
-playoffs end, for final results. Step 6 again once step 1 has the new season's
-ADP (late summer), for the full watch list.
+**When to rerun:** step 1 a few times in August and on draft morning, then
+steps 3 and 7: ESPN overwrites its preseason projections once games start, and
+each run before the season saves a dated copy of the board. All seven after the
+playoffs end, for final results. Steps 6 and 7 again once step 1 has the new
+season's ADP (late summer), for the full watch list and the new board.
 
 ## The app
 
@@ -119,7 +127,7 @@ access is denied, they've probably expired: copy fresh ones.
 
 | File | What it does |
 |---|---|
-| `scripts/` | The six steps above, numbered in the order to run them |
+| `scripts/` | The seven steps above, numbered in the order to run them |
 | `app/` | The app: `main.py` starts it, and each page is its own file (`look_back.py`) |
 | `fftools/league_data.py` | Our league's drafts, player points, standings and weekly scores (step 1 and 2) |
 | `fftools/adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) |
@@ -131,6 +139,7 @@ access is denied, they've probably expired: copy fresh ones.
 | `fftools/stats.py` | Small-sample tests: rank correlation, shuffles, bootstrap, q-values (step 5) |
 | `fftools/busts.py` | The bust rule and the warning signs before a draft (steps 5 and 6) |
 | `fftools/nfl_history.py` | Each NFL player's age, games and usage by season, from nflverse (step 6) |
+| `fftools/board.py` | The draft board: ranges of outcomes and bust rates from similar players (step 7) |
 | `fftools/paths.py` | Every file's name and folder |
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're
