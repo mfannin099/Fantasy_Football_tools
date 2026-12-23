@@ -96,11 +96,16 @@ what that pick usually returns, how the league did each season, and every
 owner's habits. Picks are judged by points above a free pickup, so positions
 compare fairly.
 
-**Draft board** helps you choose between taking a position now and waiting. For
-each pick it shows the best player at each position, who is likely to be left at
-your next pick, and what waiting costs. Plan ahead for any pick, or turn on
-**Live draft** and mark players as they go. It's a guide: on our 2022-2025
-drafts, always following it did about as well as drafting straight by ADP.
+**Draft board** shows which position loses the most if you wait. It has two modes,
+and a guide at the top explains every term:
+
+- **Plan my draft:** who is likely to be there at each of your picks, and the
+  position that's hardest to wait on.
+- **Live draft:** the same advice on draft day. Mark each player as taken or yours
+  as the picks are made.
+
+It's a guide: on our 2022-2025 drafts, always following it did about as well as
+drafting straight by ADP.
 
 The app shows league members' names, so `.streamlit/config.toml` lets only your
 computer open it. Don't put it online.
