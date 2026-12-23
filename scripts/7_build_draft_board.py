@@ -1,11 +1,11 @@
-"""Step 7 of 7: the draft board for every season, for the app's planner and mock draft.
+"""Step 7 of 7: the draft board for every season, for the app.
 
   output/7_draft_board.csv   one row per player with ADP, per season: his cost,
-                             ESPN's rank, his range of outcomes, the bust rate
-                             of players like him, his warning signs, and (once
-                             the season is over) how he did
+                             ESPN's rank, his tier, what players like him
+                             returned and how often they busted, his warning
+                             signs, and (once the season is over) how he did
 
-Prints a check of the ranges on seasons they didn't learn from, and the
+Prints a check of the board on seasons it didn't learn from, and the
 rookies on the newest board.
 
 Reads step 1's ADP and projections and step 6's NFL player seasons, so run
@@ -37,54 +37,72 @@ def coverage(board: pd.DataFrame) -> None:
         state = "finished" if group["season_over"].all() else "not finished"
         print(f"  {season}: {len(group)} players with ADP ({state})")
     print(
-        f"\nRanges come from the finished seasons ({learned[0]}-{learned[-1]}), each"
+        f"\nValues come from the finished seasons ({learned[0]}-{learned[-1]}), each"
         "\nseason's board leaving itself out."
     )
 
 
+def by_band(done: pd.DataFrame, expected: str, actual: pd.Series, bins: list) -> None:
+    """How often something happened, by how likely the board said it was."""
+    bands = pd.cut(done[expected], bins, include_lowest=True)
+    table = (
+        done.assign(actual=actual.astype(float))
+        .groupby(bands, observed=True)
+        .agg(
+            players=("actual", "size"),
+            expected=(expected, "mean"),
+            actual=("actual", "mean"),
+        )
+    )
+    table.index = [f"{max(b.left, 0):.0%}-{b.right:.0%}" for b in table.index]
+    print(
+        table.to_string(
+            formatters={"expected": "{:.0%}".format, "actual": "{:.0%}".format}
+        )
+    )
+
+
 def check(board: pd.DataFrame) -> None:
-    heading("2. DO THE RANGES HOLD UP? (finished seasons, each left out of its own)")
+    heading("2. DOES THE BOARD HOLD UP? (finished seasons, each left out of its own)")
     done = board[
         board["season_over"]
         & board["position"].isin(POSITIONS)
-        & board["value_mid"].notna()
+        & board["value_avg"].notna()
     ]
     groups = {pos: done[done["position"] == pos] for pos in POSITIONS}
     groups["Rounds 1-3"] = done[done["adp_rank"] <= EARLY_PICKS]
     groups["All"] = done
-    rows = []
-    for name, group in groups.items():
-        # Where the middle is 0, half or more returned nothing, so "above the
-        # middle" can't reach 50%; those players are left out of that column.
-        scored = group[group["value_mid"] > 0]
-        rows.append(
-            {
-                "": name,
-                "players": len(group),
-                "above high": f"{(group['value'] > group['value_high']).mean():.0%}",
-                "above middle": f"{(scored['value'] > scored['value_mid']).mean():.0%}",
-            }
-        )
+    rows = [
+        {
+            "": name,
+            "players": len(group),
+            "average expected": f"{group['value_avg'].mean():.0f}",
+            "average actual": f"{group['value'].mean():.0f}",
+            "above high end": f"{(group['value'] > group['value_high']).mean():.0%}",
+        }
+        for name, group in groups.items()
+    ]
     print(pd.DataFrame(rows).to_string(index=False))
-    print(
-        f"\n'Above high' should be near {1 - HIGH:.0%} and 'above middle' near 50%"
-        "\n(among players whose middle is above 0)."
-    )
-    # Overall, expected and actual bust rates match by construction, so the
-    # test is whether players expected to bust more did.
-    bands = pd.cut(done["bust_rate"], [0, 0.25, 0.4, 1], include_lowest=True)
-    by_band = done.groupby(bands, observed=True).agg(
-        players=("bust", "size"),
-        expected=("bust_rate", "mean"),
-        actual=("bust", lambda b: b.astype(float).mean()),
-    )
-    by_band.index = ["under 25%", "25-40%", "40% or more"][: len(by_band)]
-    print("\nBust rate, by how likely players like him were to bust:")
-    print(
-        by_band.to_string(
-            formatters={"expected": "{:.0%}".format, "actual": "{:.0%}".format}
-        )
-    )
+    print(f"\n'Above high end' should be near {1 - HIGH:.0%}.")
+    print("\nBeat a free pickup, by how likely players like him were to:")
+    by_band(done, "useful_rate", done["value"] > 0, [0, 0.2, 0.4, 0.6, 0.8, 1])
+    print("\nBusted, by how likely players like him were to:")
+    by_band(done, "bust_rate", done["bust"], [0, 0.25, 0.4, 1])
+    tier_check(done[done["round"] <= 9])
+
+
+def tier_check(done: pd.DataFrame) -> None:
+    """How often the higher player outscored the lower one, by tiers apart."""
+    pairs = done.merge(done, on=["season", "position"], suffixes=("", "_low"))
+    pairs = pairs[
+        (pairs["value_avg"] > pairs["value_avg_low"])
+        & (pairs["value"] != pairs["value_low"])
+    ]
+    apart = (pairs["tier_low"] - pairs["tier"]).clip(upper=2)
+    won = (pairs["value"] > pairs["value_low"]).groupby(apart).mean()
+    print("\nHow often the higher player of two scored more (rounds 1-9):")
+    for tiers, label in enumerate(["same tier", "one tier apart", "two or more"]):
+        print(f"  {label:<15} {won.get(tiers, float('nan')):.0%}")
 
 
 def rookies(board: pd.DataFrame) -> None:
@@ -96,22 +114,27 @@ def rookies(board: pd.DataFrame) -> None:
         print("None yet.")
         return
     show = early[
-        ["player", "position", "adp_rank", "value_low", "value_mid", "value_high"]
-        + ["bust_rate"]
+        ["player", "position", "adp_rank", "tier", "value_avg", "value_high"]
+        + ["useful_rate", "bust_rate"]
     ].rename(
         columns={
             "adp_rank": "ADP rank",
-            "value_low": "low",
-            "value_mid": "middle",
-            "value_high": "high",
+            "value_avg": "average",
+            "value_high": "high end",
+            "useful_rate": "useful",
             "bust_rate": "bust rate",
         }
     )
-    print(show.to_string(index=False, formatters={"bust rate": "{:.0%}".format}))
+    percent = "{:.0%}".format
     print(
-        "\nLow, middle and high: points above a free pickup that players with his"
-        "\nADP and position returned. A rookie's range comes from his cost, the same"
-        "\nway a veteran's does."
+        show.to_string(
+            index=False, formatters={"useful": percent, "bust rate": percent}
+        )
+    )
+    print(
+        "\nAverage and high end: points above a free pickup that players with his ADP"
+        "\nand position returned. Useful: the share who beat a free pickup. A rookie is"
+        "\njudged from his cost, the same way a veteran is."
     )
 
 

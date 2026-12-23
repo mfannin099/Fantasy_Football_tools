@@ -295,19 +295,25 @@ season's ADP, it's that season's top 36.
 
 ## Step 7: `scripts/7_build_draft_board.py`
 
+### `data/7_players_taken.json`
+
+Written by the app's Draft board page, not by a step, so a refresh mid-draft
+doesn't lose anything: your draft slot, whether Live draft is on, and the players
+marked as taken each season. **Clear all** on the page empties a season's marks.
+
 ### `output/7_draft_board.csv`
 
-The draft board the app's planner and mock draft use. **One row per player with
-ADP, per season**, by season then ADP rank.
+The app's Draft board page reads this. **One row per player with ADP, per
+season**, by season then ADP rank.
 
-A player's **range of outcomes** comes from players at his position with a
-nearby ADP in other finished seasons: within 3 places at his position, or 30%
-of his place if that's wider (RB15 is compared with RB11-RB19). It uses only
-cost and position, so a rookie gets one the same way a veteran does. A season
-is always left out of its own range, so the 2024 board doesn't know how 2024
-went. Values are points above a free pickup, 0 at worst, on today's 17-week
-scale. Kickers and defenses have a cost but no range: ESPN's public scoring
-doesn't match ours for them.
+What a player might return comes from **similar players**: those at his position
+with a nearby ADP in other finished seasons, within 3 places at his position, or
+30% of his place if that's wider (RB15 is compared with RB11-RB19). It uses only
+cost and position, so a rookie is judged the same way a veteran is. A season is
+always left out of its own values, so the 2024 board doesn't know how 2024 went.
+Values are points above a free pickup, 0 at worst, on today's 17-week scale.
+Kickers and defenses have a cost but no values: ESPN's public scoring doesn't
+match ours for them.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -321,15 +327,18 @@ doesn't match ours for them.
 | `projected_points` | number | ESPN's preseason projection. Blank for 2023 and 2026 |
 | `proj_rank` | number | His place at his position by ESPN's projection, among everyone ESPN projected |
 | `espn_vs_cost` | number | `proj_rank` minus `adp_pos_rank`. 6 or more means ESPN ranks him well below his cost, the one warning sign that went with busts |
-| `value_low`, `value_mid`, `value_high` | number | His range of outcomes: the 10th, 50th and 90th percentile of what similar players returned |
+| `tier` | number | His tier at his position, 1 = best. A tier holds players within 20 points of the best `value_avg` in it. Past players in the same tier were close to a coin flip against each other (54%) |
+| `value_avg` | number | Average value of similar players |
+| `value_high` | number | High end: the 90th percentile of similar players |
+| `useful_rate` | number | Share of similar players who beat a free pickup, 0-1 |
 | `bust_rate` | number | Share of similar players who busted (finished 12+ places below their cost at their position), 0-1 |
-| `similar_players` | number | How many players his range and bust rate come from |
+| `similar_players` | number | How many players those numbers come from |
 | `rookie` | true/false | His first NFL season. Before a season's games, a player with no NFL stats at all counts as a rookie |
 | `age` | number | Age on 1 September of the season |
 | `red_flags` | number | How many of step 6's warning signs he has |
 | `warning_signs` | text | Those signs, short, separated by `,` |
 | `espn_lower`, `proven` | 1/0 | Two signs on their own: ESPN ranks him 6+ places below his cost, and he finished at or above his cost last season in 14+ games. Blank where unknown |
 | `actual_points` | number | His points that season |
-| `value` | number | His points above a free pickup that season, 0 at worst, scaled like the range |
+| `value` | number | His points above a free pickup that season, 0 at worst, on the same scale |
 | `finish_rank` | number | His place at his position by points |
 | `bust` | true/false | True if he finished 12+ places below his cost at his position |

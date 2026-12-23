@@ -1,9 +1,9 @@
 """The draft board: every player with ADP, what he costs, and what he might return.
 
-One row per player per season. A player's range of outcomes comes from players
-at his position with a nearby ADP in other finished seasons: what they returned
-in points above replacement. It uses only cost and position, so a rookie gets a
-range the same way a veteran does.
+One row per player per season. What a player might return comes from players at
+his position with a nearby ADP in other finished seasons: their points above
+replacement. It uses only cost and position, so a rookie is judged the same way
+a veteran is.
 
 A season never learns from itself: the 2024 board is built from the other
 finished seasons only, so a mock draft of 2024 doesn't know how 2024 went.
@@ -16,7 +16,10 @@ from fftools.adp_projections import last_week
 from fftools.busts import POSITIONS, RED_FLAGS, SHORT, finish_ranks, is_bust, signs
 from fftools.lineup import TEAMS, above_replacement
 
-LOW, HIGH = 0.1, 0.9  # the range runs from the 10th to the 90th percentile
+HIGH = 0.9  # the high end: what the best tenth of similar players reached
+# A tier holds players within this many points of its best. Of 5, 10, 15 and 20,
+# 20 set neighboring tiers furthest apart, with players inside one still even.
+TIER_GAP = 20
 NEAR_SPOTS = 3  # similar players: at least this many places either side...
 NEAR_SHARE = 0.3  # ...or this share of his place at his position, if wider
 
@@ -44,8 +47,8 @@ def _costs_and_results(adp: pd.DataFrame) -> pd.DataFrame:
     return board
 
 
-def _ranges(board: pd.DataFrame) -> pd.DataFrame:
-    """Each player's range of outcomes and bust rate, from similar players."""
+def _similar(board: pd.DataFrame) -> pd.DataFrame:
+    """What similar players returned: average, high end, useful and bust rates."""
     history = board[board["season_over"] & board["position"].isin(POSITIONS)]
     rows = {}
     for (season, position), group in board.groupby(["season", "position"]):
@@ -59,15 +62,33 @@ def _ranges(board: pd.DataFrame) -> pd.DataFrame:
             similar = pool[(pool["adp_pos_rank"] - rank).abs() <= near]
             if similar.empty:
                 continue
-            low, mid, high = np.quantile(similar["value"], [LOW, 0.5, HIGH])
             rows[index] = {
-                "value_low": low,
-                "value_mid": mid,
-                "value_high": high,
+                "value_avg": similar["value"].mean(),
+                "value_high": similar["value"].quantile(HIGH),
+                "useful_rate": (similar["value"] > 0).mean(),
                 "bust_rate": similar["bust"].mean(),
                 "similar_players": len(similar),
             }
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def _tiers(board: pd.DataFrame, gap: float = TIER_GAP) -> pd.Series:
+    """Each player's tier at his position that season, 1 = best.
+
+    A new tier starts when a player's average value is more than `gap` points
+    below the best player in the current one.
+    """
+    tiers = {}
+    ranked = board[board["value_avg"].notna()].sort_values(
+        ["value_avg", "adp_rank"], ascending=[False, True]
+    )
+    for _, group in ranked.groupby(["season", "position"]):
+        tier, top = 0, np.inf
+        for index, value in group["value_avg"].items():
+            if top - value > gap:
+                tier, top = tier + 1, value
+            tiers[index] = tier
+    return pd.Series(tiers, name="tier")
 
 
 def _warning_signs(board: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
@@ -105,9 +126,10 @@ COLUMNS = [
     "projected_points",
     "proj_rank",
     "espn_vs_cost",
-    "value_low",
-    "value_mid",
+    "tier",
+    "value_avg",
     "value_high",
+    "useful_rate",
     "bust_rate",
     "similar_players",
     "rookie",
@@ -129,13 +151,16 @@ def draft_board(adp: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
     `adp` is step 1's ADP and projections, `nfl` step 6's NFL player seasons.
     """
     board = _costs_and_results(adp)
-    board = board.join(_ranges(board)).join(_warning_signs(board, nfl))
+    board = board.join(_similar(board)).join(_warning_signs(board, nfl))
+    board = board.join(_tiers(board))
+    board["tier"] = board["tier"].astype("Int64")
     board["player_id"] = board["player_id"].astype("Int64")
     board["similar_players"] = board["similar_players"].astype("Int64")
     board["red_flags"] = board["red_flags"].astype("Int64")
-    for column in ["value_low", "value_mid", "value_high", "value"]:
+    for column in ["value_avg", "value_high", "value"]:
         board[column] = board[column].round(1)
-    board["bust_rate"] = board["bust_rate"].round(3)
+    for column in ["useful_rate", "bust_rate"]:
+        board[column] = board[column].round(3)
     return (
         board[COLUMNS]
         .sort_values(["season", "adp_rank", "player"])
