@@ -1,0 +1,3 @@
+# Only this computer can open the app: it shows league members' names.
+[server]
+address = "localhost"

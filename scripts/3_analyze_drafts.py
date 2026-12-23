@@ -42,6 +42,8 @@ PICK_COLUMNS = [
     "projected_points",
     "actual_points",
     "in_best_lineup",
+    "value",
+    "pick_value",
     "adp_gain",
     "result_gain",
     "optimal_pick",

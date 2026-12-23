@@ -175,8 +175,10 @@ redrafting the whole league in hindsight: see **How the optimal draft works** in
 | `projected_points` | number | ESPN's preseason projection. Blank for 2023 and 2026, and for players without one |
 | `actual_points` | number | His points that season |
 | `in_best_lineup` | true/false | True if he's in the best starting lineup of that roster (see `actual_lineup_points`) |
+| `value` | number | His points above replacement that season, 0 at worst: a bust gets dropped for someone off waivers |
+| `pick_value` | number | The usual value of the pick: what players taken around there have returned above replacement since 2018 |
 | `adp_gain` | number | Points gained or lost against ADP: the usual value of his ADP rank minus that of the pick used on him. Above 0 is a bargain, below 0 a reach. A player with no ADP counts as going just after the last one with ADP |
-| `result_gain` | number | His points above replacement (0 at worst) minus the usual value of the pick. Above 0, he returned more than the pick normally does |
+| `result_gain` | number | `value` minus `pick_value`. Above 0, he returned more than the pick normally does |
 | `optimal_pick` | text | Who the team should have taken at this pick in the league-wide hindsight redraft. Each player goes once |
 | `optimal_position` | text | His position |
 | `optimal_points` | number | His points that season |

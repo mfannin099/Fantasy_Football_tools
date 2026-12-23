@@ -59,7 +59,7 @@ class PickValue:
 def add_gains(
     picks: pd.DataFrame, player_points: pd.DataFrame, adp: pd.DataFrame
 ) -> pd.DataFrame:
-    """Add how each pick compared with ADP, and how it turned out."""
+    """Add what each pick returned, against its usual return and against ADP."""
     worth = PickValue(adp)
     pick_worth = worth(picks["overall_pick"])
     # Someone with no ADP went after everyone who has one.
@@ -67,7 +67,12 @@ def add_gains(
     adp_worth = worth(picks["adp_rank"].fillna(end_of_list))
     # Never below 0: a bust gets dropped for someone off waivers.
     value = above_replacement(picks, player_points).clip(lower=0)
-    return picks.assign(adp_gain=adp_worth - pick_worth, result_gain=value - pick_worth)
+    return picks.assign(
+        value=value,
+        pick_value=pick_worth,
+        adp_gain=adp_worth - pick_worth,
+        result_gain=value - pick_worth,
+    )
 
 
 def scores(gains: pd.Series) -> pd.Series:

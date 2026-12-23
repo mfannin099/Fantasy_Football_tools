@@ -3,9 +3,10 @@
 Reads steps 2-4: standings from step 2, grades and picks from step 3, owner
 habits from step 4.
 
-Each pick is compared with the median season points of the 12 picks in its
-round that year. QBs score more than other positions, so in the middle rounds
-most QBs beat their round's median (79% in rounds 1-12, 2022-2025).
+Every pick is judged by its value: the points he scored above a free pickup at
+his position, against what a pick at that spot usually returns. That makes
+positions comparable, which raw points don't: almost any QB outscores the RBs
+and WRs taken around him.
 """
 
 import pandas as pd
@@ -16,7 +17,10 @@ from scipy.stats import spearmanr
 from fftools import paths
 
 ME = "Matt Fannin"
-EARLY_ROUNDS = 3  # step 5: value gained in these rounds goes with winning
+EARLY = "Rounds 1-3"  # step 5: value gained in these rounds goes with winning
+# Stages of the draft, the same as step 5's: name -> first and last round.
+STAGES = {"Rounds 1-3": (1, 3), "Rounds 4-7": (4, 7), "Rounds 8+": (8, 99)}
+MIN_SEASONS = 2  # to be ranked among owners, as in step 4's profiles
 NEEDED = [
     paths.GRADES_CSV,
     paths.PICKS_CSV,
@@ -50,14 +54,15 @@ def palette() -> dict[str, str]:
 def load(stamps: tuple[float, ...]) -> dict[str, pd.DataFrame]:
     """The files this page reads. `stamps` reloads them when a step reruns."""
     picks = pd.read_csv(paths.PICKS_CSV)
-    in_round = picks.groupby(["season", "round"])["actual_points"]
-    picks["round_median"] = in_round.transform("median")
-    picks["vs_round"] = picks["actual_points"] - picks["round_median"]
-    best = picks.loc[in_round.idxmax(), ["season", "round", "player", "actual_points"]]
+    picks["beat_pick"] = picks["result_gain"] > 0
+    for stage, (first, last) in STAGES.items():
+        picks.loc[picks["round"].between(first, last), "stage"] = stage
+    best = picks.loc[
+        picks.groupby(["season", "round"])["value"].idxmax(),
+        ["season", "round", "player", "value"],
+    ]
     picks = picks.merge(
-        best.rename(
-            columns={"player": "round_best", "actual_points": "round_best_points"}
-        ),
+        best.rename(columns={"player": "round_best", "value": "round_best_value"}),
         on=["season", "round"],
     )
     return {
@@ -73,30 +78,47 @@ def vs_season_average(values: pd.Series, seasons: pd.Series) -> pd.Series:
 
 
 def team_seasons(files: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """One row per team and season: grades, record, and rounds 1-3 results."""
+    """One row per team and season: grades, record, and value by draft stage.
+
+    Everything ending in _vs_avg, and each stage, is against that season's
+    average team, because some years' picks did better than others' as a whole.
+    """
     picks, standings = files["picks"], files["standings"].copy()
-    early = (
-        picks[picks["round"] <= EARLY_ROUNDS]
-        .assign(beat_round=lambda p: p["vs_round"] > 0)
-        .groupby(["season", "owner"])
-        .agg(early_value=("result_gain", "sum"), early_beat=("beat_round", "sum"))
-        .reset_index()
-    )
-    # Against that season's average team, because some drafts' early picks
-    # did better than others' as a whole (2023 and 2024 were poor years).
-    early["early_vs_avg"] = vs_season_average(early["early_value"], early["season"])
+    stages = picks.pivot_table(
+        index=["season", "owner"], columns="stage", values="result_gain", aggfunc="sum"
+    )[list(STAGES)]
+    stages = (stages - stages.groupby("season").transform("mean")).reset_index()
     # Per week, because 2022 had 15 regular-season weeks and later years 14.
     games = standings[["wins", "losses", "ties"]].sum(axis=1)
     standings["per_week"] = standings["points_for"] / games
-    standings["per_week_vs_avg"] = vs_season_average(
-        standings["per_week"], standings["season"]
-    )
+    for column in ["per_week", "points_for"]:
+        standings[f"{column}_vs_avg"] = vs_season_average(
+            standings[column], standings["season"]
+        )
     record = standings[
         ["season", "owner", "wins", "losses", "ties", "per_week_vs_avg"]
-        + ["regular_season_place", "made_playoffs", "final_place"]
+        + ["points_for_vs_avg", "regular_season_place", "made_playoffs", "final_place"]
     ]
     teams = files["grades"].merge(record, on=["season", "owner"], how="left")
-    return teams.merge(early, on=["season", "owner"], how="left")
+    teams["lineup_vs_avg"] = vs_season_average(
+        teams["actual_lineup_points"], teams["season"]
+    )
+    return teams.merge(stages, on=["season", "owner"], how="left")
+
+
+def owner_averages(teams: pd.DataFrame) -> pd.DataFrame:
+    """Each owner's average season, for owners with enough of them to rank."""
+    measures = ["result_score", "lineup_vs_avg", "points_for_vs_avg", *STAGES]
+    by_owner = teams.groupby("owner")
+    return by_owner[measures].mean()[by_owner.size() >= MIN_SEASONS]
+
+
+def place(averages: pd.DataFrame, owner: str, measure: str) -> str | None:
+    """Where an owner ranks on a measure, such as "#2 of 13"."""
+    if owner not in averages.index:
+        return None
+    rank = averages[measure].rank(ascending=False, method="min")[owner]
+    return f"#{rank:.0f} of {len(averages)}"
 
 
 def fit(rows: int) -> int:
@@ -122,10 +144,10 @@ def early_value_chart(teams: pd.DataFrame, owner: str, c: dict) -> go.Figure:
     ]
     for name, rows, color, size, label in groups:
         # Alternate labels above and below, so close seasons don't overlap.
-        order = rows["early_vs_avg"].rank(method="first")
+        order = rows[EARLY].rank(method="first")
         positions = ["top center" if n % 2 else "bottom center" for n in order]
         fig.add_scatter(
-            x=rows["early_vs_avg"],
+            x=rows[EARLY],
             y=rows["per_week_vs_avg"],
             mode="markers+text" if label else "markers",
             text=rows[label] if label else None,
@@ -157,46 +179,93 @@ def early_value_chart(teams: pd.DataFrame, owner: str, c: dict) -> go.Figure:
     return fig
 
 
+def stages_chart(averages: pd.DataFrame, owner: str, c: dict) -> go.Figure:
+    """Each owner's average value gained at each stage of the draft."""
+    stages = list(STAGES)[::-1]  # the first stage on top
+    fig = go.Figure()
+    groups = [
+        ("Other owners", averages[averages.index != owner], c["rest"], 9),
+        (owner, averages[averages.index == owner], c["you"], 14),
+    ]
+    for name, rows, color, size in groups:
+        long = rows[stages].stack().rename_axis(["owner", "stage"]).rename("value")
+        long = long.reset_index()
+        is_owner = name == owner
+        fig.add_scatter(
+            x=long["value"],
+            y=long["stage"],
+            mode="markers+text" if is_owner else "markers",
+            text=long["value"].map("{:+.0f}".format) if is_owner else None,
+            textposition="top center",
+            name=name,
+            marker={
+                "color": color,
+                "size": size,
+                "line": {"color": c["surface"], "width": 2},
+            },
+            customdata=long[["owner"]],
+            hovertemplate="<b>%{customdata[0]}</b><br>%{y}: %{x:+.0f}<extra></extra>",
+        )
+    fig.add_vline(0, line_width=1, line_color=c["line"], opacity=0.5)
+    fig.update_layout(
+        height=280,
+        margin={"t": 40, "b": 10, "l": 10, "r": 10},
+        legend={"orientation": "h", "y": 1.15, "x": 0},
+        xaxis_title="Value gained per season vs the average team",
+        # Room above the top row for its label.
+        yaxis={
+            "categoryorder": "array",
+            "categoryarray": stages,
+            "range": [-0.4, len(stages) - 0.4],
+        },
+    )
+    return fig
+
+
 def picks_chart(mine: pd.DataFrame, c: dict) -> go.Figure:
-    """Each of one team's picks against the median pick of its round."""
+    """Each of one team's picks against what that pick usually returns."""
     rounds = [f"R{r}" for r in mine["round"]]
+    detail = mine[
+        ["player", "position", "overall_pick", "actual_points", "value", "pick_value"]
+        + ["result_gain", "round_best", "round_best_value"]
+    ]
+    hover = (
+        "<b>%{customdata[0]}</b> (%{customdata[1]}), pick %{customdata[2]}<br>"
+        "%{customdata[3]:.0f} points, %{customdata[4]:.0f} above a free pickup<br>"
+        "Usual for the pick: %{customdata[5]:.0f} (%{customdata[6]:+.0f})<br>"
+        "Best in the round: %{customdata[7]}, %{customdata[8]:.0f}"
+        "<extra></extra>"
+    )
     fig = go.Figure()
     fig.add_bar(
         x=rounds,
-        y=mine["actual_points"],
-        name="Your pick",
+        y=mine["value"],
+        name="His value",
         marker_color=c["you"],
-        customdata=mine[
-            ["player", "position", "overall_pick", "round_median", "vs_round"]
-            + ["round_best", "round_best_points"]
-        ],
-        hovertemplate=(
-            "<b>%{customdata[0]}</b> (%{customdata[1]}), pick %{customdata[2]}<br>"
-            "%{y:.0f} points<br>"
-            "Round median: %{customdata[3]:.0f} (%{customdata[4]:+.0f})<br>"
-            "Best in the round: %{customdata[5]}, %{customdata[6]:.0f}"
-            "<extra></extra>"
-        ),
+        customdata=detail,
+        hovertemplate=hover,
     )
+    # The same hover on the marker, because a bust has no bar to point at.
     fig.add_scatter(
         x=rounds,
-        y=mine["round_median"],
+        y=mine["pick_value"],
         mode="markers",
-        name="Median pick of the round",
+        name="Usual for that pick",
         marker={
             "symbol": "line-ew",
             "size": 26,
             "line": {"color": c["median"], "width": 3},
         },
-        hovertemplate="Round median: %{y:.0f} points<extra></extra>",
+        customdata=detail,
+        hovertemplate=hover,
     )
     fig.add_vrect(
         x0=-0.5,
-        x1=EARLY_ROUNDS - 0.5,
+        x1=STAGES[EARLY][1] - 0.5,
         fillcolor=c["shade"],
         line_width=0,
         layer="below",
-        annotation_text="Rounds 1-3",
+        annotation_text=EARLY,
         annotation_position="top left",
     )
     fig.update_layout(
@@ -205,7 +274,7 @@ def picks_chart(mine: pd.DataFrame, c: dict) -> go.Figure:
         barcornerradius=4,
         margin={"t": 40, "b": 10, "l": 10, "r": 10},
         legend={"orientation": "h", "y": 1.1, "x": 0},
-        yaxis_title="Season points",
+        yaxis_title="Points above a free pickup",
     )
     return fig
 
@@ -233,22 +302,77 @@ st.title("Look back")
 # --- The owner at a glance -------------------------------------------------
 yours = teams[teams["owner"] == owner].sort_values("season")
 finished = yours[yours["season_over"]]
-cols = st.columns(4)
-cols[0].metric(
-    "Rounds 1-3 picks above the round median",
-    f"{int(yours['early_beat'].sum())} of {EARLY_ROUNDS * len(yours)}",
+averages = owner_averages(teams)
+cols = st.columns(5)
+glance = [
+    (
+        "Results grade",
+        "result_score",
+        "{:.1f}",
+        "Average, 1-10. 5.5 is an average team.",
+    ),
+    (
+        "Drafted lineup",
+        "lineup_vs_avg",
+        "{:+.0f}",
+        "Best lineup of the players you drafted, per season, against the average team.",
+    ),
+    (
+        "Points scored",
+        "points_for_vs_avg",
+        "{:+.0f}",
+        "Points your team really scored per regular season, against the average team.",
+    ),
+]
+for col, (label, measure, style, explain) in zip(cols, glance):
+    col.metric(
+        label,
+        style.format(yours[measure].mean()),
+        delta=place(averages, owner, measure),
+        delta_color="off",
+        delta_arrow="off",
+        help=explain,
+    )
+cols[3].metric("Playoffs", f"{int(yours['made_playoffs'].sum())} of {len(yours)}")
+cols[4].metric("Titles", int((finished["final_place"] == 1).sum()))
+st.caption(
+    "Drafted lineup and points scored are per season, against the average team. "
+    "If the drafted lineup ranks well above points scored, the difference came "
+    "after the draft: waivers, trades, who started, and injuries."
 )
-cols[1].metric("Results grade (avg)", f"{yours['result_score'].mean():.1f}")
-cols[2].metric("Playoffs", f"{int(yours['made_playoffs'].sum())} of {len(yours)}")
-cols[3].metric("Titles", int((finished["final_place"] == 1).sum()))
 profile = files["profiles"].set_index("owner")
 if owner in profile.index:
     st.caption(f"Draft habits: {profile.at[owner, 'summary']}")
-st.caption("Grades run 1-10: 5.5 is that season's average team.")
+
+# --- Where the owner gains and loses ---------------------------------------
+st.subheader("Where drafts gain and lose value")
+if owner in averages.index:
+    st.plotly_chart(stages_chart(averages, owner, c), width="stretch")
+    st.caption(
+        f"{owner}: "
+        + ", ".join(
+            f"{stage.lower()} {place(averages, owner, stage)}" for stage in STAGES
+        )
+        + ". Value gained is points above a free pickup, minus what those picks "
+        "usually return. Each dot is one owner's average season, for owners with "
+        f"{MIN_SEASONS} or more. A few seasons each, so read these as hints."
+    )
+    with st.expander("As a table"):
+        st.dataframe(
+            averages[list(STAGES)].sort_values(EARLY, ascending=False).reset_index(),
+            hide_index=True,
+            height=fit(len(averages)),
+            column_config={
+                "owner": "Owner",
+                **{s: st.column_config.NumberColumn(format="%+.0f") for s in STAGES},
+            },
+        )
+else:
+    st.info(f"{owner} has only one season, too few to compare.")
 
 # --- Where seasons are won -------------------------------------------------
 st.subheader("Where seasons are won: rounds 1-3")
-rho = spearmanr(teams["early_vs_avg"], teams["per_week_vs_avg"], nan_policy="omit")[0]
+rho = spearmanr(teams[EARLY], teams["per_week_vs_avg"], nan_policy="omit")[0]
 st.plotly_chart(early_value_chart(teams, owner, c), width="stretch")
 st.caption(
     f"Each dot is one team's season. Teams whose round 1-3 picks beat what those "
@@ -259,12 +383,12 @@ st.caption(
 )
 with st.expander("As a table"):
     st.dataframe(
-        teams[["season", "owner", "early_vs_avg", "per_week_vs_avg", "made_playoffs"]],
+        teams[["season", "owner", EARLY, "per_week_vs_avg", "made_playoffs"]],
         hide_index=True,
         column_config={
             "season": st.column_config.NumberColumn("Season", format="%d"),
             "owner": "Owner",
-            "early_vs_avg": st.column_config.NumberColumn(
+            EARLY: st.column_config.NumberColumn(
                 "Rounds 1-3 value vs average", format="%+.0f"
             ),
             "per_week_vs_avg": st.column_config.NumberColumn(
@@ -280,38 +404,38 @@ table = pd.DataFrame(
     {
         "Season": yours["season"],
         "Slot": yours["slot"],
-        "Rounds 1-3 above median": yours["early_beat"].astype(int).astype(str)
-        + f" of {EARLY_ROUNDS}",
-        "Rounds 1-3 vs avg": yours["early_vs_avg"],
+        **{stage: yours[stage] for stage in STAGES},
         "ADP grade": grade(yours["adp_grade"], yours["adp_score"]),
-        "Results grade": grade(yours["result_grade"], yours["result_score"]),
-        "Lineup points": yours["actual_lineup_points"],
-        "Hindsight lineup": yours["optimal_lineup_points"],
+        "Results": grade(yours["result_grade"], yours["result_score"]),
+        "Lineup": yours["actual_lineup_points"],
+        "Redraft": yours["optimal_lineup_points"],
         "Record": yours.apply(record, axis=1),
         "Playoffs": yours["made_playoffs"],
-        "Final place": yours["final_place"],
+        "Final": yours["final_place"],
     }
 )
+SHARED_COLUMNS = {
+    **{s: st.column_config.NumberColumn(format="%+.0f") for s in STAGES},
+    "Final": st.column_config.NumberColumn(format="%d"),
+}
 st.dataframe(
     table,
     hide_index=True,
     height=fit(len(table)),
     column_config={
+        **SHARED_COLUMNS,
         "Season": st.column_config.NumberColumn(format="%d"),
-        "Rounds 1-3 vs avg": st.column_config.NumberColumn(format="%+.0f"),
-        "Lineup points": st.column_config.NumberColumn(format="%.0f"),
-        "Hindsight lineup": st.column_config.NumberColumn(format="%.0f"),
-        "Final place": st.column_config.NumberColumn(format="%d"),
+        "Lineup": st.column_config.NumberColumn(format="%.0f"),
+        "Redraft": st.column_config.NumberColumn(format="%.0f"),
     },
 )
 st.caption(
-    "Rounds 1-3 above median: early picks that beat the median pick of their "
-    "round. Rounds 1-3 vs avg: their value against what those picks usually "
-    "return, compared with that season's average team. ADP grade: did you get "
-    "players later than they usually go? It hasn't gone with winning. Results "
-    "grade: did they beat what those picks usually return? Lineup points: the best "
-    "lineup your drafted players made. Hindsight lineup: the same for your picks "
-    "in a league-wide redraft where every team knows how the season went."
+    "Rounds 1-3, 4-7 and 8+: value gained there, against that season's average "
+    "team. ADP grade: did you get players later than they usually go? It hasn't "
+    "gone with winning. Results: did they beat what those picks usually return? "
+    "Lineup: points from the best lineup of the players you drafted. Redraft: the "
+    "same if all 12 teams drafted again knowing how the season went. It isn't a "
+    "ceiling: everyone drafts better, so a great real draft can beat it."
 )
 
 # --- One season, pick by pick ----------------------------------------------
@@ -323,11 +447,13 @@ if mine.empty:
 else:
     if not teams.loc[teams["season"] == season, "season_over"].all():
         st.caption(f"{season} isn't over: points and grades can still change.")
-    beat = mine["vs_round"] > 0
-    early = mine["round"] <= EARLY_ROUNDS
+    early = mine["stage"] == EARLY
+    league_share = picks.loc[picks["season"] == season, "beat_pick"].mean()
     st.markdown(
-        f"Beat the median pick of the round in **{beat.sum()} of {len(mine)}** "
-        f"rounds, and **{(beat & early).sum()} of {early.sum()}** in rounds 1-3."
+        f"**{mine['beat_pick'].sum()} of {len(mine)}** picks returned more than "
+        f"that pick usually does, and **{(mine['beat_pick'] & early).sum()} of "
+        f"{early.sum()}** in rounds 1-3. Across the league that season, "
+        f"{league_share:.0%} of picks did."
     )
     st.plotly_chart(picks_chart(mine, c), width="stretch")
     st.dataframe(
@@ -339,26 +465,30 @@ else:
                 "Pos": mine["position"],
                 "Picks before ADP": mine["adp_rank"] - mine["overall_pick"],
                 "Points": mine["actual_points"],
-                "Round median": mine["round_median"],
-                "Vs round": mine["vs_round"],
+                "Value": mine["value"],
+                "Usual": mine["pick_value"],
+                "Gain": mine["result_gain"],
                 "Best in the round": mine["round_best"],
-                "Hindsight pick": mine["optimal_pick"],
+                "Redraft pick": mine["optimal_pick"],
             }
         ),
         hide_index=True,
         height=fit(len(mine)),
         column_config={
             "Picks before ADP": st.column_config.NumberColumn(format="%+d"),
-            "Points": st.column_config.NumberColumn(format="%.0f"),
-            "Round median": st.column_config.NumberColumn(format="%.0f"),
-            "Vs round": st.column_config.NumberColumn(format="%+.0f"),
+            **{
+                name: st.column_config.NumberColumn(format="%.0f")
+                for name in ["Points", "Value", "Usual"]
+            },
+            "Gain": st.column_config.NumberColumn(format="%+.0f"),
         },
     )
     st.caption(
-        "Round median: the median season points of the 12 picks in that round of "
-        "our draft. QBs score more than other positions, so most QBs beat their "
-        "round's median. Picks before ADP: above 0 is a reach, below 0 a wait. "
-        "Hindsight pick: who the league-wide hindsight redraft took at this spot."
+        "Value: his points above a free pickup at his position, 0 at worst. Usual: "
+        "what that pick has returned since 2018. Gain: value minus usual. Best in "
+        "the round: the most valuable of the 12 picks. Picks before ADP: above 0 is "
+        "a reach, below 0 a wait, blank if he had no ADP. Redraft pick: who should "
+        "have gone here if the whole league drafted again knowing the season."
     )
 
 # --- The league that season ------------------------------------------------
@@ -369,16 +499,13 @@ league = teams[teams["season"] == season].sort_values(
 league_table = pd.DataFrame(
     {
         "Owner": league["owner"],
-        "Team": league["team_name"],
         "Slot": league["slot"],
-        "Rounds 1-3 above median": league["early_beat"].astype(int).astype(str)
-        + f" of {EARLY_ROUNDS}",
-        "Rounds 1-3 vs avg": league["early_vs_avg"],
+        **{stage: league[stage] for stage in STAGES},
         "ADP grade": grade(league["adp_grade"], league["adp_score"]),
-        "Results grade": grade(league["result_grade"], league["result_score"]),
+        "Results": grade(league["result_grade"], league["result_score"]),
         "Record": league.apply(record, axis=1),
         "Playoffs": league["made_playoffs"],
-        "Final place": league["final_place"],
+        "Final": league["final_place"],
     }
 )
 st.dataframe(
@@ -391,43 +518,28 @@ st.dataframe(
     ),
     hide_index=True,
     height=fit(len(league)),
-    column_config={
-        "Rounds 1-3 vs avg": st.column_config.NumberColumn(format="%+.0f"),
-        "Final place": st.column_config.NumberColumn(format="%d"),
-    },
+    column_config=SHARED_COLUMNS,
 )
 
 # --- Owner habits -----------------------------------------------------------
 st.subheader("Owner habits")
 st.dataframe(
     files["profiles"][
-        ["owner", "seasons", "usual_start", "first_qb_round", "first_rb_round"]
-        + ["first_wr_round", "first_te_round", "picks_before_adp", "summary"]
+        ["owner", "usual_start", "first_qb_round", "first_te_round"]
+        + ["picks_before_adp", "summary"]
     ],
     hide_index=True,
     height=fit(len(files["profiles"])),
     column_config={
         "owner": "Owner",
-        "seasons": "Seasons",
         "usual_start": "Usual start",
-        "first_qb_round": st.column_config.NumberColumn(
-            "First QB round", format="%.1f"
-        ),
-        "first_rb_round": st.column_config.NumberColumn(
-            "First RB round", format="%.1f"
-        ),
-        "first_wr_round": st.column_config.NumberColumn(
-            "First WR round", format="%.1f"
-        ),
-        "first_te_round": st.column_config.NumberColumn(
-            "First TE round", format="%.1f"
-        ),
-        "picks_before_adp": st.column_config.NumberColumn(
-            "Picks before ADP", format="%+.1f"
-        ),
-        "summary": "Summary",
+        "first_qb_round": st.column_config.NumberColumn("First QB", format="%.1f"),
+        "first_te_round": st.column_config.NumberColumn("First TE", format="%.1f"),
+        "picks_before_adp": st.column_config.NumberColumn("Vs ADP", format="%+.1f"),
+        "summary": st.column_config.TextColumn("Summary", width="large"),
     },
 )
 st.caption(
-    "Owners with two or more seasons. Picks before ADP: above 0 reaches, below 0 waits."
+    "Owners with two or more seasons. First QB and TE: the average round. Vs ADP: "
+    "picks taken ahead of ADP, so above 0 reaches and below 0 waits."
 )

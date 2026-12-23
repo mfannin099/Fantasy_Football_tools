@@ -90,14 +90,14 @@ save, so run those first.
 uv run streamlit run app/main.py
 ```
 
-It opens in your browser. **Look back** shows each owner's grades by season,
-every pick beside the hindsight pick at that spot, how the league did that
-season, and every owner's habits. Its first chart shows where seasons are won:
-how much a team's round 1-3 picks beat what those picks usually return, against
-its points per week.
+It opens in your browser. **Look back** shows how each owner drafts and scores
+against the league, which rounds they gain and lose value in, every pick beside
+what that pick usually returns, how the league did each season, and every
+owner's habits. Picks are judged by points above a free pickup, so positions
+compare fairly.
 
-The app only runs on your computer: it shows league members' names, so don't
-put it online.
+The app shows league members' names, so `.streamlit/config.toml` lets only your
+computer open it. Don't put it online.
 
 ## Setup
 
