@@ -55,6 +55,22 @@ def fill_picks(
     return picks
 
 
+def still_wanted(
+    plan: dict[str, dict], number: int, left: set[str]
+) -> list[tuple[int, str]]:
+    """(round, label) of planned players still there: this round's, then earlier ones.
+
+    `plan` has "players", favorite first, by round number.
+    """
+    rounds = [number, *range(1, number)]
+    return [
+        (n, label)
+        for n in rounds
+        for label in plan.get(str(n), {}).get("players", [])
+        if label in left
+    ]
+
+
 def pick_to_wait_for(picks: list[int], now: int) -> int | None:
     """Your next pick after `now` that's worth waiting for, if there is one.
 

@@ -99,9 +99,11 @@ compare fairly.
 **Draft board** shows which position loses the most if you wait. It has two modes,
 and a guide at the top explains every term:
 
-- **Plan my draft:** who is likely to be there at each of your picks, and the
-  position that's hardest to wait on.
-- **Live draft:** three players to take at your pick, with why and any warning
+- **Plan my draft:** for each round, choose the position you want and the players
+  you like, with each one's projected points and chance of still being there. The
+  page also shows which position is hardest to wait on at each pick.
+- **Live draft:** who on your plan is still there, with a button to draft him,
+  then three players the numbers suggest at your pick, with why and any warning
   signs, and the spots you still need to fill. Once your starters are set it
   suggests bench depth and points out shared bye weeks. Type part of each
   player's name in the search box as the picks are made, choose players in the

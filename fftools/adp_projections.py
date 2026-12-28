@@ -1,10 +1,12 @@
 """What was known about players before each draft, and how they then did.
 
-Two public sources, neither needing a login:
+Three public sources, none needing a login:
   - Fantasy Football Calculator: average draft position (ADP) in 12-team PPR
     mock drafts from around the start of each season. https://fantasyfootballcalculator.com
   - ESPN's standard PPR game: season projections and weekly points since 2018.
     For QB, RB, WR and TE it scores the same way our league does.
+  - Sleeper: RotoWire's PPR season projections, to stand in for ESPN's when those
+    were overwritten.
 """
 
 import json
@@ -20,6 +22,11 @@ ESPN_URL = (
     "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{year}"
     "/segments/0/leaguedefaults/3"
 )
+SLEEPER_URL = "https://api.sleeper.app/projections/nfl/{year}"
+# Sleeper's older projections were updated during the season: past what ADP says,
+# they match the results far better than ESPN's preseason ones (correlations of 0.5
+# to 0.6 in 2022-2024, against 0.1 to 0.2). From 2025 on they don't.
+FIRST_ROTOWIRE_SEASON = 2025
 ESPN_POSITIONS = {1: "QB", 2: "RB", 3: "WR", 4: "TE", 5: "K", 16: "D/ST"}
 ADP_POSITIONS = {"PK": "K", "DEF": "D/ST"}
 NFLVERSE_TEAMS = {"LAR": "LA", "JAC": "JAX", "WSH": "WAS"}  # where they differ
@@ -140,6 +147,31 @@ def fetch_espn(year: int) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def fetch_rotowire(year: int) -> pd.DataFrame:
+    """RotoWire's projected points for the season, from Sleeper."""
+    response = requests.get(
+        SLEEPER_URL.format(year=year),
+        params={"season_type": "regular", "position[]": ["QB", "RB", "WR", "TE"]},
+        timeout=60,
+    )
+    response.raise_for_status()
+    rows = [
+        {
+            "key": name_key(
+                f"{row['player']['first_name']} {row['player']['last_name']}"
+            ),
+            "position": row["player"]["position"],
+            "rotowire_points": row["stats"]["pts_ppr"],
+        }
+        for row in response.json()
+        if row["stats"].get("pts_ppr")
+    ]
+    players = pd.DataFrame(rows, columns=["key", "position", "rotowire_points"])
+    return players.sort_values("rotowire_points", ascending=False).drop_duplicates(
+        ["key", "position"]
+    )
+
+
 def usable_projections(season: pd.DataFrame) -> bool:
     """False once ESPN has overwritten a season's preseason projections.
 
@@ -157,7 +189,8 @@ def season_adp_projections(
 
     Empty if the season isn't open yet. If ESPN has overwritten its preseason
     projections, the ones in `saved` (an earlier copy of this table) are used,
-    and if there are none they're left blank.
+    and if there are none they're left blank. RotoWire's are likewise kept from
+    `saved` once games have started, so a later update can't change them.
     """
     espn = fetch_espn(year)
     adp = fetch_adp(year)
@@ -172,12 +205,19 @@ def season_adp_projections(
     # The rank, not the ADP itself, is what compares with a pick number: ADPs are
     # averages, so they bunch up, and nobody's is exactly 1. Ties share a rank.
     season["adp_rank"] = season["adp"].rank(method="min")
+    before = pd.DataFrame(columns=["projected_points", "rotowire_points"])
+    if saved is not None:
+        rows = saved[(saved["season"] == year) & saved["player_id"].notna()]
+        before = rows.set_index("player_id").reindex(columns=before.columns)
     if not usable_projections(season):
-        before = {}
-        if saved is not None:
-            rows = saved[(saved["season"] == year) & saved["player_id"].notna()]
-            before = rows.set_index("player_id")["projected_points"]
-        season["projected_points"] = season["player_id"].map(before)
+        season["projected_points"] = season["player_id"].map(before["projected_points"])
+    started = season["actual_points"].fillna(0).ne(0).any()
+    if started and before["rotowire_points"].notna().any():
+        season["rotowire_points"] = season["player_id"].map(before["rotowire_points"])
+    elif year >= FIRST_ROTOWIRE_SEASON:
+        season = season.merge(fetch_rotowire(year), on=["key", "position"], how="left")
+    else:
+        season["rotowire_points"] = float("nan")
     season.insert(0, "season", year)
     season["season_over"] = season["weeks"].max() > last_week(year)
     return season.drop(columns=["key", "name", "weeks"]).sort_values(

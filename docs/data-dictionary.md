@@ -70,6 +70,7 @@ to learn from. **One row per player per season.**
 | `player` | text | Player's name |
 | `position` | text | QB, RB, WR, TE, K or D/ST |
 | `projected_points` | number | ESPN's preseason points projection. **Blank for 2023 and 2026** (ESPN overwrote them) and for players ESPN didn't project |
+| `rotowire_points` | number | RotoWire's projected PPR points, from Sleeper. **2025 on only**: the older ones were updated during the season, so they show some of what happened. Kept as first saved once games start |
 | `actual_points` | number | Points in ESPN's public PPR game through week 17 (week 16 before 2021). Scored like our league for QB, RB, WR and TE |
 | `adp` | number | Average draft position (see **ADP**). Blank if he wasn't being drafted |
 | `adp_rank` | number | His place in ADP order (see **ADP rank**). Blank if no ADP |
@@ -314,7 +315,9 @@ you chose (`season`, blank for the newest), and each
 season's picks: a list of who went at each pick, from pick 1, blank where nobody
 is marked yet. Yours are the ones that fall to your slot. `follow` is whether the
 page follows ESPN's picks, and `league` the ESPN league it reads (blank = ours).
-**Clear all** on the page empties a season's picks.
+**Clear all** on the page empties a season's picks. `plan` holds your
+plan by season and round: the `position` you want (`Any` for no choice) and the
+`players` you want, favorite first.
 
 ### `output/7_draft_board.csv`
 
@@ -341,6 +344,8 @@ match ours for them.
 | `round` | number | The round his ADP rank falls in, in a 12-team draft |
 | `adp_pos_rank` | number | His place at his position by ADP: 6 = RB6. His **cost** |
 | `projected_points` | number | ESPN's preseason projection. Blank for 2023 and 2026 |
+| `rotowire_points` | number | RotoWire's projection, 2025 on. The app shows it for a season with none of ESPN's |
+| `last_year_points` | number | His points the season before. Blank for rookies and for 2018 |
 | `proj_rank` | number | His place at his position by ESPN's projection, among everyone ESPN projected |
 | `espn_vs_cost` | number | `proj_rank` minus `adp_pos_rank`. 6 or more means ESPN ranks him well below his cost, the one warning sign that went with busts |
 | `tier` | number | His tier at his position, 1 = best. A tier holds players within 20 points of the best `value_avg` in it. Past players in the same tier were close to a coin flip against each other (54%) |

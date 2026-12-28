@@ -33,6 +33,11 @@ def _costs_and_results(adp: pd.DataFrame) -> pd.DataFrame:
     # ESPN's rank and the finish are among everyone, with ADP or not.
     adp["proj_rank"] = by_pos["projected_points"].rank(ascending=False, method="first")
     adp["finish_rank"] = finish_ranks(adp)
+    results = adp.dropna(subset=["player_id"])[["season", "player_id", "actual_points"]]
+    results = results.assign(season=results["season"] + 1)
+    adp["last_year_points"] = adp.merge(
+        results, on=["season", "player_id"], how="left", suffixes=("_now", "")
+    )["actual_points"].round(1)
     # Points above a free pickup, 0 at worst: a bust gets dropped. Seasons
     # before 2021 were a week shorter, so they're put on today's scale.
     value = above_replacement(adp, adp).clip(lower=0)
@@ -160,6 +165,8 @@ COLUMNS = [
     "round",
     "adp_pos_rank",
     "projected_points",
+    "rotowire_points",
+    "last_year_points",
     "proj_rank",
     "espn_vs_cost",
     "tier",
