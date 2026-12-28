@@ -11,6 +11,7 @@ Three public sources, none needing a login:
 
 import json
 import re
+from functools import cache
 
 import pandas as pd
 import requests
@@ -89,11 +90,9 @@ def fetch_adp(year: int) -> pd.DataFrame:
     return players[["key", "name", "position", "adp", "nfl_team"]]
 
 
-def fetch_espn(year: int) -> pd.DataFrame:
-    """Every player's projected and actual points for one season.
-
-    Empty if ESPN hasn't opened the season yet.
-    """
+@cache
+def _espn_players(year: int) -> list[dict]:
+    """ESPN's entry for every player. Empty if it hasn't opened the season yet."""
     player_filter = {
         "players": {
             "limit": 2500,
@@ -107,14 +106,50 @@ def fetch_espn(year: int) -> pd.DataFrame:
         timeout=60,
     )
     if response.status_code == 404:
-        return pd.DataFrame()
+        return []
     response.raise_for_status()
+    return [
+        entry["player"]
+        for entry in response.json()["players"]
+        if entry["player"]["defaultPositionId"] in ESPN_POSITIONS
+    ]
+
+
+def weekly_points(year: int) -> pd.DataFrame:
+    """One row per player per week: points, and ESPN's projection before the game.
+
+    A week he didn't play and wasn't expected to is left out.
+    """
+    rows = {}
+    for player in _espn_players(year):
+        for stats in player.get("stats", []):
+            if stats["seasonId"] != year or stats["statSplitTypeId"] != 1:
+                continue
+            if stats["scoringPeriodId"] < 1:  # some seasons have an empty week 0
+                continue
+            row = rows.setdefault((player["id"], stats["scoringPeriodId"]), {})
+            kind = "projected" if stats["statSourceId"] == 1 else "points"
+            row[kind] = stats.get("appliedTotal", 0.0)
+            row["position"] = ESPN_POSITIONS[player["defaultPositionId"]]
+    weeks = pd.DataFrame(
+        [
+            {"season": year, "week": week, "player_id": player_id, **row}
+            for (player_id, week), row in rows.items()
+        ],
+        columns=["season", "week", "player_id", "position", "projected", "points"],
+    ).fillna({"projected": 0.0, "points": 0.0})
+    weeks = weeks[weeks["projected"].ne(0) | weeks["points"].ne(0)]
+    return weeks.round(2).sort_values(["week", "player_id"])
+
+
+def fetch_espn(year: int) -> pd.DataFrame:
+    """Every player's projected and actual points for one season.
+
+    Empty if ESPN hasn't opened the season yet.
+    """
     rows = []
-    for entry in response.json()["players"]:
-        player = entry["player"]
-        position = ESPN_POSITIONS.get(player["defaultPositionId"])
-        if position is None:
-            continue
+    for player in _espn_players(year):
+        position = ESPN_POSITIONS[player["defaultPositionId"]]
         projection, total, late, weeks = None, 0.0, 0.0, 0
         for stats in player.get("stats", []):
             if stats["seasonId"] != year:

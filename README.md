@@ -42,7 +42,7 @@ uv run scripts/7_build_draft_board.py
 
 | Step | What it does | Saves | Time |
 |---|---|---|---|
-| 1. `1_get_data.py` | Downloads every draft, every player's points, ADP and projections | `data/1_league_drafts.csv`, `data/1_league_player_points.csv`, `data/1_adp_and_projections.csv`, and before a season starts `data/1_board_snapshots.csv` | under a minute |
+| 1. `1_get_data.py` | Downloads every draft, every player's points (season and weekly), ADP and projections | `data/1_league_drafts.csv`, `data/1_league_player_points.csv`, `data/1_adp_and_projections.csv`, `data/1_weekly_points.csv`, and before a season starts `data/1_board_snapshots.csv` | under a minute |
 | 2. `2_get_standings.py` | Downloads every season's standings and weekly scores | `data/2_league_standings.csv`, `data/2_league_matchups.csv` | under a minute |
 | 3. `3_analyze_drafts.py` | Grades each draft and redrafts the league in hindsight | `output/3_draft_grades.csv`, `output/3_draft_picks.csv` | a few seconds |
 | 4. `4_league_tendencies.py` | How the league drafts, which strategies each team used, and each owner's habits | `output/4_team_drafts.csv`, `output/4_owner_profiles.csv` | a few seconds |
@@ -117,6 +117,14 @@ other teams draft as they really did in our league that year, up to your turn. M
 your pick, then press it again. If you took someone's player, that team gets the
 best one left by ADP.
 
+Once you've made your last pick, the page **plays the season out**: your record,
+points a week and playoff finish, beside your real draft played the same way. Every
+team keeps the players it drafted, starts the ones ESPN projected highest before
+each week's games, and meets on our real schedule. The record depends partly on who
+you happened to play, so compare drafts on points and **fair wins**. It needs
+`data/1_weekly_points.csv` and `data/2_league_matchups.csv`, and it only covers
+weeks our league had finished when you last ran steps 1 and 2.
+
 It's a guide: on our 2022-2025 drafts, always following it did about as well as
 drafting straight by ADP.
 
@@ -166,6 +174,7 @@ access is denied, they've probably expired: copy fresh ones.
 | `fftools/board.py` | The draft board: tiers, values and bust rates from similar players (step 7) |
 | `fftools/draft.py` | Your picks, the odds a player lasts, what waiting costs, and who to take (the app) |
 | `fftools/live_draft.py` | Reading picks during a draft, from ESPN, a pasted list or our past drafts (the app) |
+| `fftools/replay.py` | Plays a drafted league through a real season, week by week (the app) |
 | `fftools/paths.py` | Every file's name and folder |
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're

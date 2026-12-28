@@ -4,6 +4,8 @@
   data/1_league_player_points.csv   season points for every NFL player, drafted
                                     or not
   data/1_adp_and_projections.csv    ADP, projected and actual points since 2018
+  data/1_weekly_points.csv          every player's points each week since 2022,
+                                    and ESPN's projection before each game
   data/1_board_snapshots.csv        a dated copy of the coming season's ADP and
                                     projections, added each run before it starts
 
@@ -18,7 +20,11 @@ from datetime import date
 
 import pandas as pd
 
-from fftools.adp_projections import FIRST_SEASON, season_adp_projections
+from fftools.adp_projections import (
+    FIRST_SEASON,
+    season_adp_projections,
+    weekly_points,
+)
 from fftools.league_data import connect, player_points_df, season_draft_df
 from fftools.paths import (
     ADP_CSV,
@@ -26,6 +32,7 @@ from fftools.paths import (
     DATA_DIR,
     LEAGUE_DRAFTS_CSV,
     PLAYER_POINTS_CSV,
+    WEEKLY_POINTS_CSV,
 )
 
 SNAPSHOT_COLUMNS = ["season", "player_id", "player", "position", "adp", "adp_rank"]
@@ -62,6 +69,15 @@ def get_adp_projections() -> None:
     snapshot(seasons[-1])
 
 
+def get_weekly_points() -> None:
+    """Points by week for the seasons our league has drafted."""
+    years = sorted(pd.read_csv(LEAGUE_DRAFTS_CSV)["season"].unique())
+    weeks = pd.concat(weekly_points(int(year)) for year in years)
+    weeks.to_csv(WEEKLY_POINTS_CSV, index=False)
+    newest = weeks[weeks["season"] == years[-1]]
+    print(f"  {years[0]}-{years[-1]}, up to week {newest['week'].max()}")
+
+
 def snapshot(season: pd.DataFrame) -> None:
     """Add today's copy of a season's ADP and projections, if it hasn't started.
 
@@ -88,6 +104,8 @@ def main() -> None:
     get_league()
     print("ADP and projections:")
     get_adp_projections()
+    print("Points by week:")
+    get_weekly_points()
     print("Saved to data/. Next: uv run scripts/2_get_standings.py")
 
 

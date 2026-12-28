@@ -2,7 +2,8 @@
 makes it.
 
   data/    downloads: *_league_* from our ESPN league (steps 1 and 2),
-           1_adp_and_projections and 1_board_snapshots from public sites,
+           1_adp_and_projections, 1_weekly_points and 1_board_snapshots from
+           public sites,
            6_nfl_player_seasons and 6_nfl_bye_weeks from nflverse
   output/  the finished analysis from steps 3, 4, 6 and 7, for you to open
            (step 5 only prints)
@@ -20,6 +21,7 @@ OUTPUT_DIR = ROOT / "output"
 LEAGUE_DRAFTS_CSV = DATA_DIR / "1_league_drafts.csv"
 PLAYER_POINTS_CSV = DATA_DIR / "1_league_player_points.csv"
 ADP_CSV = DATA_DIR / "1_adp_and_projections.csv"
+WEEKLY_POINTS_CSV = DATA_DIR / "1_weekly_points.csv"
 BOARD_SNAPSHOTS_CSV = DATA_DIR / "1_board_snapshots.csv"
 
 # Step 2: scripts/2_get_standings.py

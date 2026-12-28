@@ -48,6 +48,7 @@ from fftools.live_draft import (
     picks_from_league,
     picks_from_list,
 )
+from fftools.replay import Season, fair_wins, mock_rosters, play
 
 FIRST_LEAGUE_SEASON = 2022
 NAMES = {
@@ -794,6 +795,200 @@ def summary(mine: pd.DataFrame) -> None:
         )
 
 
+@st.cache_data(show_spinner="Playing the season...")
+def play_season(
+    season: int, rosters: dict[str, list[int]], stamps: tuple[float, float]
+) -> Season:
+    """The season with these teams. `stamps` replays it when the files change."""
+    weekly = pd.read_csv(paths.WEEKLY_POINTS_CSV)
+    matchups = pd.read_csv(paths.MATCHUPS_CSV)
+    return play(
+        rosters,
+        weekly[weekly["season"] == season],
+        matchups[matchups["season"] == season],
+    )
+
+
+def record(row: pd.Series) -> str:
+    ties = f"-{row['ties']:.0f}" if row["ties"] else ""
+    return f"{row['wins']:.0f}-{row['losses']:.0f}{ties}"
+
+
+def real_season(season: int) -> dict:
+    """How your real season went, trades and pickups included."""
+    table = pd.read_csv(paths.STANDINGS_CSV)
+    row = table[(table["season"] == season) & (table["owner"] == ME)].iloc[0]
+    games = row["wins"] + row["losses"] + row["ties"]
+    weeks = pd.read_csv(paths.MATCHUPS_CSV)
+    weeks = weeks[(weeks["season"] == season) & (weeks["game"] == "regular")]
+    scores = weeks.pivot(index="week", columns="owner", values="points")
+    return {
+        "": "What really happened",
+        "Record": record(row),
+        "Points a week": row["points_for"] / games,
+        "Fair wins": fair_wins(scores)[ME],
+        "Place": row["regular_season_place"],
+        "Finish": f"{row['final_place']:.0f} of {TEAMS}"
+        if pd.notna(row["final_place"])
+        else "Not over yet",
+    }
+
+
+def season_result(
+    season: int, full: list[str], everyone: pd.DataFrame, ours: pd.DataFrame, slot: int
+) -> None:
+    """How your drafted team would have done, against your real draft."""
+    st.subheader(f"Your {season} season, played out")
+    needed = [paths.WEEKLY_POINTS_CSV, paths.MATCHUPS_CSV, paths.STANDINGS_CSV]
+    if missing := [file.name for file in needed if not file.exists()]:
+        st.info(f"Run steps 1 and 2 first. Missing: {', '.join(missing)}")
+        return
+    if ME not in set(ours["owner"]):
+        st.info("This works once our league has drafted and played that season.")
+        return
+    stamps = tuple(file.stat().st_mtime for file in needed[:2])
+    ids = everyone.dropna(subset=["player_id"]).set_index("label")["player_id"]
+    owners = dict(zip(ours["overall_pick"].head(TEAMS), ours["owner"]))
+    rosters = mock_rosters(full, ids.astype(int).to_dict(), owners, slot, ME)
+    mock = play_season(season, rosters, stamps)
+    real = play_season(
+        season, ours.groupby("owner")["player_id"].apply(list).to_dict(), stamps
+    )
+    rows = [
+        {
+            "": name,
+            "Record": record(result.table.loc[ME]),
+            "Points a week": result.table.at[ME, "points"],
+            "Fair wins": result.table.at[ME, "fair_wins"],
+            "Place": result.table.at[ME, "place"],
+            "Finish": result.table.at[ME, "finish"],
+        }
+        for name, result in [
+            ("This draft", mock),
+            ("Your real draft", real),
+        ]
+    ]
+    gain = rows[0]["Points a week"] - rows[1]["Points a week"]
+    st.markdown(
+        f"**{rows[0]['Record']}, number {rows[0]['Place']} of {TEAMS}. "
+        f"{rows[0]['Finish']}.** "
+        + (
+            "It scored the same as your real draft would have."
+            if abs(gain) < 0.05
+            else f"It scored {abs(gain):.1f} points a week "
+            f"{'more' if gain > 0 else 'less'} than your real draft would have."
+        )
+    )
+    st.dataframe(
+        pd.DataFrame([*rows, real_season(season)]),
+        hide_index=True,
+        column_config={
+            "Points a week": st.column_config.NumberColumn(format="%.1f"),
+            "Fair wins": st.column_config.NumberColumn(
+                format="%.1f",
+                help="Wins to expect from an average schedule: each week, the share "
+                "of the league this team outscored. Compare drafts on this and on "
+                "points, as the record also depends on who you happened to play.",
+            ),
+            "Place": st.column_config.NumberColumn(help="In the regular season."),
+        },
+    )
+    st.caption(
+        "Your real draft is played the same way as this one. What really happened "
+        "includes your trades, pickups and lineup choices."
+    )
+    weeks, players, league = st.tabs(["Week by week", "Your players", "Standings"])
+    games = mock.games[mock.games["owner"] == ME]
+    weeks.dataframe(
+        games[
+            ["week", "stage", "opponent", "points", "opponent_points", "result"]
+        ].rename(
+            columns={
+                "week": "Week",
+                "stage": "Stage",
+                "opponent": "Opponent",
+                "points": "You",
+                "opponent_points": "Them",
+                "result": "Result",
+            }
+        ),
+        hide_index=True,
+        height=35 * (len(games) + 1) + 3,
+        column_config={
+            name: st.column_config.NumberColumn(format="%.1f")
+            for name in ("You", "Them")
+        },
+    )
+    players.dataframe(
+        starts_by_player(mock.starts[mock.starts["owner"] == ME], full, ids),
+        hide_index=True,
+        column_config={
+            "Points for you": st.column_config.NumberColumn(
+                format="%.0f", help="Only from the weeks he started for you."
+            ),
+            "Weeks started": st.column_config.NumberColumn(width="small"),
+        },
+    )
+    league.dataframe(
+        pd.DataFrame(
+            {
+                "Place": mock.table["place"],
+                "Team": ["You" if o == ME else o for o in mock.table.index],
+                "Record": mock.table.apply(record, axis=1),
+                "Points a week": mock.table["points"],
+                "Fair wins": mock.table["fair_wins"],
+                "Finish": mock.table["finish"],
+            }
+        ),
+        hide_index=True,
+        height=35 * (TEAMS + 1) + 3,
+        column_config={
+            name: st.column_config.NumberColumn(format="%.1f")
+            for name in ("Points a week", "Fair wins")
+        },
+    )
+    st.caption(
+        "Everyone keeps the team they drafted, and picks after your last one are "
+        "filled in for the others. Each week every team starts the players ESPN "
+        "projected highest before the games, on our real schedule. When nobody on a "
+        "team can fill a spot, it borrows the best undrafted player for that week. "
+        f"Played through week {mock.starts['week'].max()}."
+    )
+
+
+def starts_by_player(
+    starts: pd.DataFrame, full: list[str], ids: pd.Series
+) -> pd.DataFrame:
+    """What each of your picks gave your lineup, in draft order."""
+    labels = {player_id: label for label, player_id in ids.items()}
+    mine = starts[~starts["pickup"]].groupby("player_id")["points"]
+    drafted = [pick for pick in picks if pick <= len(full)]
+    rows = [
+        {
+            "Round": picks.index(pick) + 1,
+            "Player": full[pick - 1],
+            "Weeks started": 0,
+            "Points for you": 0.0,
+        }
+        for pick in drafted
+    ]
+    by_label = {row["Player"]: row for row in rows}
+    for player_id, points_for in mine:
+        by_label[labels[player_id]].update(
+            {"Weeks started": len(points_for), "Points for you": points_for.sum()}
+        )
+    borrowed = starts.loc[starts["pickup"], "points"]
+    rows.append(
+        {
+            "Round": None,
+            "Player": "Borrowed for empty spots",
+            "Weeks started": len(borrowed),
+            "Points for you": borrowed.sum(),
+        }
+    )
+    return pd.DataFrame(rows)
+
+
 def whole_plan(
     players: pd.DataFrame, picks: list[int], plan: dict[str, dict]
 ) -> pd.DataFrame:
@@ -1032,7 +1227,7 @@ if live:
     mine = by_label.loc[[label for label in yours if label in by_label.index]]
     left = players[~players["label"].isin(drafted)]
     all_left = everyone[~everyone["label"].isin(drafted)]
-    real, owners = {}, {}
+    real, owners, ours = {}, {}, pd.DataFrame(columns=["owner"])
     if paths.LEAGUE_DRAFTS_CSV.exists():
         ours = league_drafts(paths.LEAGUE_DRAFTS_CSV.stat().st_mtime)
         ours = ours[ours["season"] == season]
@@ -1046,6 +1241,8 @@ if not coming or left.empty:
     fill_buttons(season, drafted, real, usual, (1, 0))
     if len(mine):
         summary(mine)
+        full = fill_picks(drafted, real, usual, len(picks) * TEAMS + 1)
+        season_result(int(season), full, everyone, ours, slot)
     pick_table(
         season, drafted, all_left[all_left["adp"].notna()], picks, current, owners
     )

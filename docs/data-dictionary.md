@@ -77,6 +77,20 @@ to learn from. **One row per player per season.**
 | `nfl_team` | text | His NFL team **on the day step 1 ran**, even for old seasons, so use it only for the newest one. Blank if no ADP |
 | `season_over` | true/false | True once the season's fantasy weeks are all played, so points are final |
 
+### `data/1_weekly_points.csv`
+
+Points by week, for playing a mock draft through a season in the app. **One row per
+player per week, for each season our league has drafted.** Weeks he neither played
+nor was projected for are left out.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season`, `week` | number | Season and NFL week |
+| `player_id` | number | ESPN's id |
+| `position` | text | QB, RB, WR, TE, K or D/ST |
+| `projected` | number | ESPN's projection for that week, before the game. 0 if he was off or out |
+| `points` | number | Points he scored. 0 for weeks not played yet |
+
 ### `data/1_board_snapshots.csv`
 
 Dated copies of the coming season's ADP and ESPN projections, so the board can
