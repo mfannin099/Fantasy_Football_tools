@@ -9,9 +9,11 @@ refresh or a visit to another page doesn't lose them.
 """
 
 import json
+import time
 
 import pandas as pd
 import plotly.graph_objects as go
+import requests
 import streamlit as st
 
 from fftools import paths
@@ -30,6 +32,7 @@ from fftools.draft import (
     suggestions,
 )
 from fftools.lineup import TEAMS
+from fftools.live_draft import espn_picks, marks_from_espn, marks_from_list
 
 FIRST_LEAGUE_SEASON = 2022
 NAMES = {
@@ -40,6 +43,7 @@ NAMES = {
 }
 SYMBOLS = {"RB": "circle", "WR": "square", "QB": "triangle-up", "TE": "diamond"}
 PLAN, LIVE = "Plan my draft", "Live draft"
+CHECK_ESPN = 10  # seconds between looks at ESPN's picks
 LAST_PICKS = 2  # yours, for a kicker and a defense
 STILL_THERE = 0.05  # the plan's list hides players less likely than this to last
 
@@ -91,6 +95,10 @@ def save_settings() -> None:
     save(slot=st.session_state["slot"], live=st.session_state["mode"] == LIVE)
 
 
+def save_espn() -> None:
+    save(follow=st.session_state["follow"], league=st.session_state["league"])
+
+
 def save_marks(season: int) -> None:
     """Keep this season's marks on disk."""
     names = ["mine", "taken", "other"]
@@ -113,11 +121,59 @@ def draft(season: int, label: str) -> None:
     save_marks(season)
 
 
-def clear(season: int) -> None:
-    st.session_state[f"mine_{season}"] = []
-    st.session_state[f"taken_{season}"] = []
-    st.session_state[f"other_{season}"] = 0
+def set_marks(season: int, marks: dict) -> None:
+    """Replace all of a season's marks."""
+    for name, value in marks.items():
+        st.session_state[f"{name}_{season}"] = value
     save_marks(season)
+
+
+def clear(season: int) -> None:
+    set_marks(season, {"mine": [], "taken": [], "other": 0})
+
+
+def use_list(season: int, players: pd.DataFrame, slot: int) -> None:
+    """Replace the marks with the pasted list."""
+    marks, unknown = marks_from_list(st.session_state["pasted"], players, slot)
+    set_marks(season, marks)
+    st.session_state["unknown"] = unknown
+
+
+def check_espn(season: int) -> bool:
+    """Get ESPN's picks, unless we just did. True if they changed."""
+    old = st.session_state.get("espn", {})
+    league = st.session_state["league"].strip()
+    same = old.get("draft") == (season, league)
+    if same and time.monotonic() - old["checked"] < CHECK_ESPN - 1:
+        return False
+    try:
+        picks, failed = espn_picks(season, league), False
+    except (requests.RequestException, ValueError):
+        picks, failed = old["picks"] if same else [], True
+    st.session_state["espn"] = {
+        "draft": (season, league),
+        "picks": picks,
+        "failed": failed,
+        "checked": time.monotonic(),
+    }
+    return not same or picks != old["picks"]
+
+
+@st.fragment(run_every=CHECK_ESPN)
+def follow_espn(season: int) -> None:
+    """Look for new picks every few seconds, and redraw the page if there are any."""
+    if check_espn(season):
+        st.rerun()
+    espn = st.session_state["espn"]
+    if espn["failed"]:
+        st.warning("Can't read that draft from ESPN. Mark picks by hand for now.")
+    elif espn["picks"]:
+        st.caption(f"ESPN shows {len(espn['picks'])} picks so far.")
+    else:
+        st.caption(
+            "ESPN shows no picks yet. If the draft has started, mark picks by hand "
+            "or paste the list."
+        )
 
 
 def points(value: float) -> int:
@@ -362,7 +418,8 @@ ones that won't.
 **On draft day**, choose *{LIVE}* on the left, then:
 1. Set your draft slot.
 2. Type each player taken on the left and press Enter, or tick **Taken** in the
-   list. For yours, press **Draft him**, or type him under **My team**.
+   list. For yours, press **Draft him**, or type him under **My team**. Or turn on
+   **Follow ESPN's picks** to have them marked for you, if ESPN shares them live.
 3. When a kicker, a defense or someone not listed goes, add 1 to **Other picks
    made**. That keeps the pick number right.
 4. When it's your turn, choose one of the three players named at the top. The
@@ -390,7 +447,49 @@ if live:
             ]
         st.session_state[keys["other"]] = marks.get("other", 0)
     labels = players["label"]
+    for name, default in [("follow", False), ("league", "")]:
+        if name not in st.session_state:
+            st.session_state[name] = saved().get(name, default)
+    if st.session_state["follow"]:
+        check_espn(int(season))
+        espn = st.session_state["espn"]
+        used = (slot, espn["draft"], espn["picks"])
+        # Only new picks replace the marks, so a fix by hand stays until then.
+        if used != st.session_state.get("used_espn"):
+            marked = sum(
+                len(st.session_state[keys[name]]) for name in ("mine", "taken")
+            )
+            if len(espn["picks"]) >= marked + st.session_state[keys["other"]]:
+                set_marks(season, marks_from_espn(espn["picks"], players, slot))
+            st.session_state["used_espn"] = used
     with st.sidebar:
+        st.toggle(
+            "Follow ESPN's picks",
+            key="follow",
+            on_change=save_espn,
+            help=f"Looks every {CHECK_ESPN} seconds and marks new picks for you. "
+            "Try it in a mock draft first: ESPN may not share picks until a draft "
+            "is over.",
+        )
+        if st.session_state["follow"]:
+            follow_espn(int(season))
+        with st.expander("Mock draft or pasted list"):
+            st.text_input(
+                "ESPN league ID",
+                key="league",
+                on_change=save_espn,
+                help="Blank for your own league. For a mock draft, the number after "
+                "leagueId= in the draft room's address.",
+            )
+            st.text_area(
+                "Every pick so far, one per line",
+                key="pasted",
+                help="From pick 1, in order. Replaces the marks below. Your own picks "
+                "come from your draft slot.",
+            )
+            st.button("Use this list", on_click=use_list, args=(season, players, slot))
+            if unknown := st.session_state.get("unknown"):
+                st.caption(f"Counted as other picks: {', '.join(unknown)}")
         for name, title, others in [
             ("mine", "My team", "taken"),
             ("taken", "Taken by others", "mine"),

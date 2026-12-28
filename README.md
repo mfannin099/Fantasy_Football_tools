@@ -103,8 +103,10 @@ and a guide at the top explains every term:
   position that's hardest to wait on.
 - **Live draft:** three players to take at your pick, with why and any warning
   signs, and the spots you still need to fill. Once your starters are set it
-  suggests bench depth and points out shared bye weeks. Mark each player as taken or yours
-  as the picks are made.
+  suggests bench depth and points out shared bye weeks. Mark each player as taken
+  or yours as the picks are made, paste the list of picks, or let the page follow
+  the draft on ESPN. Whether ESPN shares picks before a draft ends isn't tested
+  yet, so try it in a mock draft first.
 
 It's a guide: on our 2022-2025 drafts, always following it did about as well as
 drafting straight by ADP.
@@ -154,6 +156,7 @@ access is denied, they've probably expired: copy fresh ones.
 | `fftools/nfl_history.py` | Each NFL player's age, games and usage by season, and bye weeks, from nflverse (step 6) |
 | `fftools/board.py` | The draft board: tiers, values and bust rates from similar players (step 7) |
 | `fftools/draft.py` | Your picks, the odds a player lasts, what waiting costs, and who to take (the app) |
+| `fftools/live_draft.py` | Reading picks during a draft, from ESPN or a pasted list (the app) |
 | `fftools/paths.py` | Every file's name and folder |
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're
