@@ -334,11 +334,20 @@ def edit_round(season: int, table_key: str, numbers: list[int]) -> None:
             put(season, numbers[int(row)], edit["Player"] or "")
 
 
-def tick(season: int, number: int, table_key: str, labels: list[str]) -> None:
+def tick(
+    season: int, number: int, table_key: str, labels: list[str], yours: bool
+) -> None:
     """Put the player just ticked in the list at the pick that's up."""
     for row, edit in st.session_state[table_key]["edited_rows"].items():
         if edit.get("Drafted"):
-            put(season, number, labels[int(row)])
+            label = labels[int(row)]
+            put(season, number, label)
+            if not yours:
+                st.toast(
+                    f"{label} went to another team at pick {number}. Not what you "
+                    "meant? Press Undo.",
+                    icon=":material/info:",
+                )
 
 
 def search_pick(season: int, number: int, left: pd.DataFrame) -> None:
@@ -710,6 +719,44 @@ def fill_buttons(
             )
             st.button(
                 "Yes, start over", type="primary", on_click=start_over, args=(season,)
+            )
+
+
+def differences(
+    season: int, drafted: list[str], real: dict[int, str], yours: list[int]
+) -> None:
+    """Which other teams' picks aren't the ones they really made, and why."""
+    marked, replaced = [], []
+    for number, label in enumerate(drafted, start=1):
+        really = real.get(number)
+        if number in yours or not label or really is None or label == really:
+            continue
+        if really in drafted[: number - 1]:
+            gone = drafted.index(really) + 1
+            by = "you" if gone in yours else "another team"
+            replaced.append(
+                f"- **Pick {number}: {label}.** They really took {really}, but {by} "
+                f"had him at pick {gone}."
+            )
+        else:
+            marked.append(f"- **Pick {number}: {label}.** Really {really}.")
+    if not marked and not replaced:
+        return
+    count = len(marked) + len(replaced)
+    with st.expander(
+        f"Different from our real {season} draft: {count} "
+        f"pick{'s' * (count > 1)} by other teams",
+        icon=":material/compare_arrows:",
+    ):
+        if marked:
+            st.markdown(
+                "**Marked by hand**, not filled in. To change one, use **Pick by "
+                "pick**.\n" + "\n".join(marked)
+            )
+        if replaced:
+            st.markdown(
+                "**Their player was gone**, so they got the best one left by ADP that "
+                "no other team was about to take.\n" + "\n".join(replaced)
             )
 
 
@@ -1272,6 +1319,7 @@ usual = everyone[everyone["adp"].notna()]
 if not coming or left.empty:
     st.info("Your draft is over: you have no picks left.")
     fill_buttons(season, drafted, real, usual, (1, 0))
+    differences(season, drafted, real, picks)
     if len(mine):
         summary(mine)
         full = fill_picks(drafted, real, usual, len(picks) * TEAMS + 1)
@@ -1294,6 +1342,7 @@ if live:
     # In a box of its own: the number of lines in it changes from pick to pick, and
     # Streamlit would redraw everything below, making the page jump.
     with st.container():
+        differences(season, drafted, real, picks)
         st.markdown(team_line(mine))
         plan = plan_for(season)
         planned = {p: int(n) for n, entry in plan.items() for p in entry["players"]}
@@ -1552,7 +1601,12 @@ with player_list:
             )
         table.insert(0, "Drafted", False)
         columns["Drafted"] = st.column_config.CheckboxColumn(
-            width="small", help=f"Tick to put him at pick {current}, the one that's up."
+            "Draft him" if up else f"Went at {current}",
+            width=105,
+            help="Tick to draft him to your team."
+            if up
+            else f"Tick if another team took him at pick {current}, the one that's up. "
+            "It doesn't put him on your team.",
         )
         # A new key after every pick, so old ticks don't land on the wrong row.
         key = f"list_{season}_{'-'.join(positions)}_{hash(tuple(drafted))}"
@@ -1565,7 +1619,7 @@ with player_list:
             disabled=[name for name in table.columns if name != "Drafted"],
             column_config=columns,
             on_change=tick,
-            args=(season, current, key, shown["label"].tolist()),
+            args=(season, current, key, shown["label"].tolist(), up),
         )
     else:
         table.insert(0, "Want", shown["label"].isin(chosen).values)
