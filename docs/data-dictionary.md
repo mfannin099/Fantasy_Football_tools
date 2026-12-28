@@ -310,14 +310,15 @@ season's ADP, it's that season's top 36.
 ### `data/7_players_taken.json`
 
 Written by the app's Draft board page, not by a step, so a refresh mid-draft
-doesn't lose anything: your draft slot, whether you're in Live draft, the season
-you chose (`season`, blank for the newest), and each
+doesn't lose anything: your draft slot (`slot`, and `slots` by season), whether
+you're in Live draft, the season you chose (`season`, blank for the newest), and each
 season's picks: a list of who went at each pick, from pick 1, blank where nobody
 is marked yet. Yours are the ones that fall to your slot. `follow` is whether the
 page follows ESPN's picks, and `league` the ESPN league it reads (blank = ours).
-**Clear all** on the page empties a season's picks. `plan` holds your
-plan by season and round: the `position` you want (`Any` for no choice) and the
-`players` you want, favorite first.
+**Clear all** on the page empties a season's picks. `undo` holds the picks before
+each of your last 20 changes, by season. `plan` holds your plan by season and
+round: the `positions` you want (empty for no choice) and the `players` you want,
+favorite first. Two picks in a row are saved under the first one's round.
 
 ### `output/7_draft_board.csv`
 

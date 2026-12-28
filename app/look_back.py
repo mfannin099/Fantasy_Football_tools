@@ -15,8 +15,8 @@ import streamlit as st
 from scipy.stats import spearmanr
 
 from fftools import paths
+from fftools.draft import ME
 
-ME = "Matt Fannin"
 EARLY = "Rounds 1-3"  # step 5: value gained in these rounds goes with winning
 # Stages of the draft, the same as step 5's: name -> first and last round.
 STAGES = {"Rounds 1-3": (1, 3), "Rounds 4-7": (4, 7), "Rounds 8+": (8, 99)}

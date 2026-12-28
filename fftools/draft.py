@@ -11,8 +11,10 @@ from scipy.stats import norm
 
 from fftools.lineup import FLEX_POSITIONS, STARTERS, TEAMS
 
+ME = "Matt Fannin"  # as ESPN has it
 ROUNDS = 14  # since 2024
 POSITIONS = ["RB", "WR", "QB", "TE"]  # what the app advises on
+KICKER_DEFENSE = ["K", "D/ST"]
 SUGGESTIONS = 3
 SAME_POSITION = 2  # at most this many of them at one position
 SMALL_COST = 10  # losing fewer points than this by waiting is close to nothing
@@ -55,20 +57,37 @@ def fill_picks(
     return picks
 
 
-def still_wanted(
-    plan: dict[str, dict], number: int, left: set[str]
-) -> list[tuple[int, str]]:
-    """(round, label) of planned players still there: this round's, then earlier ones.
+def turns(picks: list[int]) -> list[list[int]]:
+    """Your round numbers, with two picks in a row (12 and 13) as one turn."""
+    grouped: list[list[int]] = []
+    for number, pick in enumerate(picks, start=1):
+        if number > 1 and pick == picks[number - 2] + 1:
+            grouped[-1].append(number)
+        else:
+            grouped.append([number])
+    return grouped
 
-    `plan` has "players", favorite first, by round number.
-    """
-    rounds = [number, *range(1, number)]
-    return [
-        (n, label)
-        for n in rounds
-        for label in plan.get(str(n), {}).get("players", [])
-        if label in left
+
+def plan_entry(plan: dict[str, dict], rounds: list[int]) -> tuple[list[str], list[str]]:
+    """(positions, players) you want at a turn, players favorite first."""
+    positions, players = [], []
+    for number in rounds:
+        entry = plan.get(str(number), {})
+        old = entry.get("position", "Any")  # plans had one position per round
+        positions += entry.get("positions", [] if old == "Any" else [old])
+        players += entry.get("players", [])
+    return list(dict.fromkeys(positions)), list(dict.fromkeys(players))
+
+
+def still_wanted(
+    plan: dict[str, dict], rounds: list[int], left: set[str]
+) -> list[tuple[int, str]]:
+    """(round, label) of planned players still there: this turn's, then earlier ones."""
+    now = [(rounds[0], label) for label in plan_entry(plan, rounds)[1]]
+    before = [
+        (n, label) for n in range(1, rounds[0]) for label in plan_entry(plan, [n])[1]
     ]
+    return [(n, label) for n, label in now + before if label in left]
 
 
 def pick_to_wait_for(picks: list[int], now: int) -> int | None:
@@ -125,7 +144,21 @@ def lineup_spots(mine: pd.DataFrame) -> list[tuple[str, str | None]]:
     if flex:
         left.remove(flex)
     spots.append(("FLEX", flex and flex[1]))
+    for position in KICKER_DEFENSE:
+        found = next((p for p in left if p[0] == position), None)
+        if found:
+            left.remove(found)
+        spots.append((position, found and found[1]))
     return spots + [("Bench", player) for _, player in left]
+
+
+def empty_spots(mine: pd.DataFrame) -> tuple[list[str], list[str]]:
+    """Starting spots to fill: (RB to FLEX, then kicker and defense)."""
+    empty = [spot for spot, player in lineup_spots(mine) if player is None]
+    return (
+        [spot for spot in empty if spot not in KICKER_DEFENSE],
+        [spot for spot in empty if spot in KICKER_DEFENSE],
+    )
 
 
 def same_bye(player: pd.Series, mine: pd.DataFrame) -> list[str]:
@@ -154,8 +187,7 @@ def suggestions(
     upside. On our 2022-2025 drafts no bench rule clearly beat another, so this
     one just keeps the bench balanced.
     """
-    spots = lineup_spots(mine)
-    empty = [spot for spot, player in spots if player is None]
+    empty, _ = empty_spots(mine)
     rows = []
     for position in POSITIONS:
         group = left[left["position"] == position]

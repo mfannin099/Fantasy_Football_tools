@@ -14,7 +14,7 @@ ESPN_URL = (
     "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{year}"
     "/segments/0/leagues/{league_id}"
 )
-NOT_LISTED = "Kicker, defense or not listed"
+NOT_LISTED = "Not listed"
 NOT_PICKED = {None, 0, -1}  # defenses have ids below -16000, so not just "negative"
 
 
@@ -78,7 +78,7 @@ def picks_from_list(text: str, players: pd.DataFrame) -> tuple[list[str], list[s
     """The page's label for each line of a pasted list, one pick per line from pick 1.
 
     A line can hold more than the name, such as his team. Also returns the lines
-    that match nobody on the board: kickers, defenses and typos.
+    that match nobody: usually typos.
     """
     keys = [
         (name_key(name), label) for name, label in players[["player", "label"]].values
