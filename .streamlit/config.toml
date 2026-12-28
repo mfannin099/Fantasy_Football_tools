@@ -1,3 +1,31 @@
 # Only this computer can open the app: it shows league members' names.
 [server]
 address = "localhost"
+
+# Hides the Deploy button: the app must not go online.
+[client]
+toolbarMode = "minimal"
+
+# A quiet football field: dark turf, chalk text, one gold accent.
+[theme]
+base = "dark"
+primaryColor = "#f0c75e"
+backgroundColor = "#0f1f17"
+secondaryBackgroundColor = "#182c21"
+textColor = "#f1efe6"
+borderColor = "#2f4a3b"
+showWidgetBorder = true
+dataframeHeaderBackgroundColor = "#1d3528"
+headingFont = "Oswald:https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&display=swap, sans-serif"
+headingFontWeights = 600
+headingFontSizes = ["2.5rem", "1.7rem", "1.35rem", "1.15rem"]
+metricValueFontSize = "2.1rem"
+# Position colors, the same as POSITION_COLORS in app/shared.py: RB, WR, QB, TE.
+blueColor = "#3987e5"
+orangeColor = "#c98500"
+violetColor = "#c14fc4"
+greenColor = "#1aa37a"
+
+[theme.sidebar]
+backgroundColor = "#0b1811"
+secondaryBackgroundColor = "#182c21"

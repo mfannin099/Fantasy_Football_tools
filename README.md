@@ -90,14 +90,26 @@ steps save, so run those first.
 uv run streamlit run app/main.py
 ```
 
-It opens in your browser. **Look back** shows how each owner drafts and scores
-against the league, which rounds they gain and lose value in, every pick beside
-what that pick usually returns, how the league did each season, and every
-owner's habits. Picks are judged by points above a free pickup, so positions
-compare fairly.
+It opens in your browser on **Home**, which says what the app does and what its words
+mean. Choose your name under **Who are you?** on the left: the app then shows your
+drafts and your season. Everyone's plan and picks are saved apart, so anyone in the
+league can use it on this computer. Point at a column's name in any table to see what
+it means.
 
-**Draft board** shows which position loses the most if you wait. It has two modes,
-and a guide at the top explains every term:
+Players are compared by **extra points**: points above a free pickup at the same
+position. A pick that beats what its spot usually returns paid off.
+
+**Look back** has four tabs:
+
+- **Overview:** an owner's grades and results, and where in the draft they gain and
+  lose ground on the league.
+- **One season:** every pick beside what that pick is expected to return.
+- **The league:** how everyone drafted that season, and how the first three rounds go
+  with scoring.
+- **Owner habits:** how each owner tends to draft.
+
+**Draft board** shows which position loses the most if you wait. It has two modes, each
+with short steps at the top:
 
 - **Plan my draft:** for each round, choose the positions you want and add the
   players you like, with each one's projected points and chance of still being
@@ -105,10 +117,10 @@ and a guide at the top explains every term:
   is hardest to wait on at each pick.
 - **Live draft:** who on your plan is still there, with a button to draft him,
   then three players the numbers suggest at your pick, with why and any warning
-  signs, and the spots you still need to fill, kicker and defense included. Once your starters are set it
-  suggests bench depth and points out shared bye weeks. Type part of each
-  player's name in the search box as the picks are made, choose players in the
-  pick-by-pick table, paste the list of picks, or let the page follow the draft on
+  signs, and the spots you still need to fill, kicker and defense included. Once your
+  starters are set it suggests bench depth and points out shared bye weeks. Type part
+  of each player's name in the search box as the picks are made, choose players under
+  **Pick by pick**, paste the list of picks, or let the page follow the draft on
   ESPN. Whether ESPN shares picks before a draft ends isn't tested yet, so try it
   in a mock draft first. At the end it sums up your team.
 
@@ -129,7 +141,8 @@ It's a guide: on our 2022-2025 drafts, always following it did about as well as
 drafting straight by ADP.
 
 The app shows league members' names, so `.streamlit/config.toml` lets only your
-computer open it. Don't put it online.
+computer open it. Don't put it online. The heading font comes from Google
+Fonts; without internet the app uses a plain one.
 
 ## Setup
 
@@ -160,7 +173,7 @@ access is denied, they've probably expired: copy fresh ones.
 | File | What it does |
 |---|---|
 | `scripts/` | The seven steps above, numbered in the order to run them |
-| `app/` | The app: `main.py` starts it, and each page is its own file (`look_back.py`, `draft_board.py`) |
+| `app/` | The app: `main.py` starts it, each page is its own file (`home.py`, `look_back.py`, `draft_board.py`), and `shared.py` holds the colors, wording and saved picks they share |
 | `fftools/league_data.py` | Our league's drafts, player points, standings and weekly scores (step 1 and 2) |
 | `fftools/adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) |
 | `fftools/lineup.py` | League rules, best lineup, and what a player is worth. Edit this if the rules change |

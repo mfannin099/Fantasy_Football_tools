@@ -9,20 +9,34 @@ Reads step 7's board and step 1's league drafts. Your slot and the picks are sav
 to data/, so a refresh or a visit to another page doesn't lose them.
 """
 
-import json
 import time
 
 import pandas as pd
 import plotly.graph_objects as go
 import requests
 import streamlit as st
+from shared import (
+    BADGES,
+    COLORS,
+    GLOSSARY,
+    LIVE,
+    PLAN,
+    POSITION_COLORS,
+    fit,
+    glossary,
+    me,
+    page_title,
+    position_color,
+    record,
+    save,
+    saved,
+)
 
 from fftools import paths
 from fftools.board import TIER_GAP
 from fftools.busts import POSITIONS
 from fftools.draft import (
     KICKER_DEFENSE,
-    ME,
     ROUNDS,
     SMALL_COST,
     best_left,
@@ -59,7 +73,6 @@ NAMES = {
 }
 ALL_NAMES = {**NAMES, "K": "Kicker", "D/ST": "Defense"}
 SYMBOLS = {"RB": "circle", "WR": "square", "QB": "triangle-up", "TE": "diamond"}
-PLAN, LIVE = "Plan my draft", "Live draft"
 CHECK_ESPN = 10  # seconds between looks at ESPN's picks
 UNDO_STEPS = 20
 OLD_NOT_LISTED = "Kicker, defense or not listed"  # in picks saved before
@@ -67,25 +80,58 @@ WANTED = 6  # planned players to show at a pick
 MATCHES = 6  # players to choose from when a search fits several
 LAST_ROUNDS = 2  # when most teams take a kicker and a defense
 STILL_THERE = 0.05  # the plan's list hides players less likely than this to last
-
-
-def palette() -> dict[str, str]:
-    """Chart colors for the current light or dark theme."""
-    if st.context.theme.type == "dark":
-        return {
-            "RB": "#338ced",
-            "WR": "#e76624",
-            "QB": "#00a888",
-            "TE": "#d28e05",
-            "line": "#9c9c9c",
-        }
-    return {
-        "RB": "#257de0",
-        "WR": "#f47230",
-        "QB": "#00b894",
-        "TE": "#f2a600",
-        "line": "#666666",
-    }
+# Columns the player list leaves out until you ask for them.
+MORE_COLUMNS = ["Bye", "Last year", "Best case", "Helps", "Busts"]
+WHOLE, PERCENT = "%.0f", "%.0f%%"
+# What the columns about a player mean.
+PLAYER_COLUMNS = {
+    "Pos": st.column_config.TextColumn(help="Position."),
+    "Tier": st.column_config.NumberColumn(
+        format="%d",
+        help=f"Players within {TIER_GAP} points of the best in the tier. In past "
+        "seasons, two players in a tier were close to a coin flip.",
+    ),
+    "Usual pick": st.column_config.NumberColumn(
+        format="%.1f", help="ADP: where he goes in an average draft."
+    ),
+    "Projected": st.column_config.NumberColumn(
+        format=WHOLE, help="Points he's projected to score over the season."
+    ),
+    "Bye": st.column_config.NumberColumn(
+        format="%d", help="The week his team doesn't play."
+    ),
+    "Last year": st.column_config.NumberColumn(
+        format=WHOLE, help="Points he scored the season before. Blank for a rookie."
+    ),
+    "Extra points": st.column_config.NumberColumn(
+        format=WHOLE,
+        help="Points above a free pickup over the season, on average, from players "
+        "drafted around the same spot at his position.",
+    ),
+    "Best case": st.column_config.NumberColumn(
+        format=WHOLE, help="Extra points the top tenth of those players reached."
+    ),
+    "Helps": st.column_config.NumberColumn(
+        format=PERCENT, help="Share of those players who beat a free pickup."
+    ),
+    "Busts": st.column_config.NumberColumn(
+        format=PERCENT,
+        help="Share of those players who finished 12 or more places below their cost "
+        "at their position.",
+    ),
+    "Warning signs": st.column_config.TextColumn(
+        width="medium",
+        help="Things known before the season that can go with busts: his age, games "
+        "missed, a new team, a heavy workload, or a price well above how he finished "
+        "last season.",
+    ),
+}
+FAIR_WINS = st.column_config.NumberColumn(
+    format="%.1f",
+    help="Wins to expect from an average schedule: each week, the share of the league "
+    "this team outscored. Compare drafts on this and on points, as the record also "
+    "depends on who you happened to play.",
+)
 
 
 @st.cache_data
@@ -122,17 +168,6 @@ def league_drafts(stamp: float) -> pd.DataFrame:
     return pd.read_csv(paths.LEAGUE_DRAFTS_CSV)
 
 
-def saved() -> dict:
-    """The page's settings, and each season's picks."""
-    if not paths.TAKEN_JSON.exists():
-        return {}
-    return json.loads(paths.TAKEN_JSON.read_text())
-
-
-def save(**changes: object) -> None:
-    paths.TAKEN_JSON.write_text(json.dumps({**saved(), **changes}, indent=1))
-
-
 def save_settings() -> None:
     save(
         slot=st.session_state["slot"],
@@ -155,7 +190,7 @@ def slot_for(season: int) -> int:
         return chosen or saved().get("slot", 1)
     ours = league_drafts(paths.LEAGUE_DRAFTS_CSV.stat().st_mtime)
     first = ours[(ours["season"] == season) & (ours["round"] == 1)]
-    mine = first.loc[first["owner"] == ME, "overall_pick"]
+    mine = first.loc[first["owner"] == me(), "overall_pick"]
     return int(mine.iloc[0]) if len(mine) else saved().get("slot", 1)
 
 
@@ -434,11 +469,11 @@ def why(player: pd.Series, mine: pd.DataFrame, later: int | None) -> str:
 
 def facts(player: pd.Series) -> str:
     """A player's numbers in one line."""
-    parts = [player["position"]]
+    parts = []
     if pd.notna(player["projection"]):
         parts.append(f"{points(player['projection'])} projected points")
     if pd.notna(player["value_avg"]):
-        parts.append(f"{points(player['value_avg'])} extra")
+        parts.append(f"{points(player['value_avg'])} extra points")
         parts.append(f"tier {player['tier']:.0f}")
     if pd.notna(player["adp"]):
         parts.append(f"usual pick {player['adp']:.0f}")
@@ -447,6 +482,11 @@ def facts(player: pd.Series) -> str:
     if pd.notna(player["bye"]):
         parts.append(f"bye week {player['bye']:.0f}")
     return ", ".join(parts)
+
+
+def badge(position: str, text: str | None = None) -> str:
+    """A position's name, or `text`, in its color."""
+    return f":{BADGES.get(position, 'gray')}-badge[{text or position}]"
 
 
 def odds_text(player: pd.Series, current: int, pick: int) -> str:
@@ -509,7 +549,7 @@ def plan_cards(
         for col, (wanted_in, label) in zip(st.columns(3), cards[start : start + 3]):
             player = by_label.loc[label]
             with col.container(border=True, height="stretch"):
-                st.markdown(f"**{player['player']}**")
+                st.markdown(f"**{player['player']}** {badge(player['position'])}")
                 st.caption(facts(player))
                 if wanted_in < rounds[0]:
                     st.markdown(f":green[Still there from round {wanted_in}]")
@@ -538,7 +578,9 @@ def suggestion_cards(
     """The players to take, best first, with a button once it's your turn."""
     for place, (col, (_, player)) in enumerate(zip(st.columns(3), picks.iterrows())):
         with col.container(border=True, height="stretch"):
-            st.markdown(f"**{place + 1}. {player['player']}**")
+            st.markdown(
+                f"**{place + 1}. {player['player']}** {badge(player['position'])}"
+            )
             st.caption(facts(player))
             if player["label"] in planned:
                 st.markdown(
@@ -548,10 +590,10 @@ def suggestion_cards(
             st.markdown(why(player, mine, later))
             if clash := same_bye(player, mine):
                 st.markdown(
-                    f":orange[:material/event_busy: Same bye as {', '.join(clash)}]"
+                    f":red[:material/event_busy: Same bye as {', '.join(clash)}]"
                 )
             if pd.notna(player["warning_signs"]):
-                st.markdown(f":orange[:material/warning: {player['warning_signs']}]")
+                st.markdown(f":red[:material/warning: {player['warning_signs']}]")
             if up:
                 st.button(
                     "Draft him",
@@ -695,7 +737,7 @@ def pick_table(
     st.data_editor(
         table,
         hide_index=True,
-        height=35 * (TEAMS + 1) + 3,
+        height=fit(TEAMS),
         key=key,
         disabled=["Pick", "Overall", "Team"],
         column_config={
@@ -733,9 +775,12 @@ def choose_positions(done: list[str]) -> list[str]:
 
 
 def team_line(mine: pd.DataFrame) -> str:
-    """Your spots as badges: blue once filled, grey while empty."""
+    """Your spots as badges: in his position's color once filled, grey while empty."""
+    position = dict(zip(mine["player"], mine["position"]))
     return " ".join(
-        f":blue-badge[{spot}: {player}]" if player else f":gray-badge[{spot}: empty]"
+        badge(position[player], f"{spot}: {player}")
+        if player
+        else f":gray-badge[{spot}: empty]"
         for spot, player in lineup_spots(mine)
     )
 
@@ -769,22 +814,20 @@ def summary(mine: pd.DataFrame) -> None:
         table = table.drop(columns="Really scored")
     st.subheader("Your team")
     st.dataframe(
-        table.fillna({"Warning signs": ""}) if "Warning signs" in table else table,
+        table,
         hide_index=True,
-        height=35 * (len(table) + 1) + 3,
+        height=fit(len(table)),
+        placeholder="–",
         column_config={
-            "Usual pick": st.column_config.NumberColumn(format="%.1f"),
-            "Projected": st.column_config.NumberColumn(format="%.0f"),
-            "Extra points": st.column_config.NumberColumn(format="%.0f"),
-            "Best case": st.column_config.NumberColumn(format="%.0f"),
-            "Really scored": st.column_config.NumberColumn(format="%.0f"),
+            **PLAYER_COLUMNS,
+            "Really scored": st.column_config.NumberColumn(
+                format="%.0f",
+                help="The extra points he really had that season: points above a free "
+                "pickup at his position.",
+            ),
         },
     )
-    st.caption(
-        "Starters are filled in the order you drafted. Extra points and Best case are "
-        "points above a free player that picks like these returned."
-        + (" Really scored is the same for him, that season." if over else "")
-    )
+    st.caption("Starters are filled in the order you drafted.")
     shared = mine[
         mine.duplicated(["position", "bye"], keep=False) & mine["bye"].notna()
     ]
@@ -809,15 +852,10 @@ def play_season(
     )
 
 
-def record(row: pd.Series) -> str:
-    ties = f"-{row['ties']:.0f}" if row["ties"] else ""
-    return f"{row['wins']:.0f}-{row['losses']:.0f}{ties}"
-
-
 def real_season(season: int) -> dict:
     """How your real season went, trades and pickups included."""
     table = pd.read_csv(paths.STANDINGS_CSV)
-    row = table[(table["season"] == season) & (table["owner"] == ME)].iloc[0]
+    row = table[(table["season"] == season) & (table["owner"] == me())].iloc[0]
     games = row["wins"] + row["losses"] + row["ties"]
     weeks = pd.read_csv(paths.MATCHUPS_CSV)
     weeks = weeks[(weeks["season"] == season) & (weeks["game"] == "regular")]
@@ -826,7 +864,7 @@ def real_season(season: int) -> dict:
         "": "What really happened",
         "Record": record(row),
         "Points a week": row["points_for"] / games,
-        "Fair wins": fair_wins(scores)[ME],
+        "Fair wins": fair_wins(scores)[me()],
         "Place": row["regular_season_place"],
         "Finish": f"{row['final_place']:.0f} of {TEAMS}"
         if pd.notna(row["final_place"])
@@ -843,13 +881,17 @@ def season_result(
     if missing := [file.name for file in needed if not file.exists()]:
         st.info(f"Run steps 1 and 2 first. Missing: {', '.join(missing)}")
         return
-    if ME not in set(ours["owner"]):
-        st.info("This works once our league has drafted and played that season.")
+    if me() not in set(ours["owner"]):
+        st.info(
+            f"{me()} wasn't in the league in {season}, so there's no season to play out."
+            if len(ours)
+            else "This works once our league has drafted and played that season."
+        )
         return
     stamps = tuple(file.stat().st_mtime for file in needed[:2])
     ids = everyone.dropna(subset=["player_id"]).set_index("label")["player_id"]
     owners = dict(zip(ours["overall_pick"].head(TEAMS), ours["owner"]))
-    rosters = mock_rosters(full, ids.astype(int).to_dict(), owners, slot, ME)
+    rosters = mock_rosters(full, ids.astype(int).to_dict(), owners, slot, me())
     mock = play_season(season, rosters, stamps)
     real = play_season(
         season, ours.groupby("owner")["player_id"].apply(list).to_dict(), stamps
@@ -857,11 +899,11 @@ def season_result(
     rows = [
         {
             "": name,
-            "Record": record(result.table.loc[ME]),
-            "Points a week": result.table.at[ME, "points"],
-            "Fair wins": result.table.at[ME, "fair_wins"],
-            "Place": result.table.at[ME, "place"],
-            "Finish": result.table.at[ME, "finish"],
+            "Record": record(result.table.loc[me()]),
+            "Points a week": result.table.at[me(), "points"],
+            "Fair wins": result.table.at[me(), "fair_wins"],
+            "Place": result.table.at[me(), "place"],
+            "Finish": result.table.at[me(), "finish"],
         }
         for name, result in [
             ("This draft", mock),
@@ -884,12 +926,7 @@ def season_result(
         hide_index=True,
         column_config={
             "Points a week": st.column_config.NumberColumn(format="%.1f"),
-            "Fair wins": st.column_config.NumberColumn(
-                format="%.1f",
-                help="Wins to expect from an average schedule: each week, the share "
-                "of the league this team outscored. Compare drafts on this and on "
-                "points, as the record also depends on who you happened to play.",
-            ),
+            "Fair wins": FAIR_WINS,
             "Place": st.column_config.NumberColumn(help="In the regular season."),
         },
     )
@@ -898,7 +935,7 @@ def season_result(
         "includes your trades, pickups and lineup choices."
     )
     weeks, players, league = st.tabs(["Week by week", "Your players", "Standings"])
-    games = mock.games[mock.games["owner"] == ME]
+    games = mock.games[mock.games["owner"] == me()]
     weeks.dataframe(
         games[
             ["week", "stage", "opponent", "points", "opponent_points", "result"]
@@ -913,14 +950,14 @@ def season_result(
             }
         ),
         hide_index=True,
-        height=35 * (len(games) + 1) + 3,
+        height=fit(len(games)),
         column_config={
             name: st.column_config.NumberColumn(format="%.1f")
             for name in ("You", "Them")
         },
     )
     players.dataframe(
-        starts_by_player(mock.starts[mock.starts["owner"] == ME], full, ids),
+        starts_by_player(mock.starts[mock.starts["owner"] == me()], full, ids),
         hide_index=True,
         column_config={
             "Points for you": st.column_config.NumberColumn(
@@ -933,7 +970,7 @@ def season_result(
         pd.DataFrame(
             {
                 "Place": mock.table["place"],
-                "Team": ["You" if o == ME else o for o in mock.table.index],
+                "Team": ["You" if o == me() else o for o in mock.table.index],
                 "Record": mock.table.apply(record, axis=1),
                 "Points a week": mock.table["points"],
                 "Fair wins": mock.table["fair_wins"],
@@ -941,10 +978,10 @@ def season_result(
             }
         ),
         hide_index=True,
-        height=35 * (TEAMS + 1) + 3,
+        height=fit(TEAMS),
         column_config={
-            name: st.column_config.NumberColumn(format="%.1f")
-            for name in ("Points a week", "Fair wins")
+            "Points a week": st.column_config.NumberColumn(format="%.1f"),
+            "Fair wins": FAIR_WINS,
         },
     )
     st.caption(
@@ -1029,7 +1066,7 @@ def whole_plan(
 
 
 def drop_off_chart(
-    left: pd.DataFrame, positions: list[str], picks: list[int], c: dict
+    left: pd.DataFrame, positions: list[str], picks: list[int]
 ) -> go.Figure:
     """Extra points of the players left at each position, by when they usually go."""
     fig = go.Figure()
@@ -1042,7 +1079,7 @@ def drop_off_chart(
             mode="lines+markers",
             name=NAMES[position],
             showlegend=True,
-            line={"color": c[position], "width": 2},
+            line={"color": POSITION_COLORS[position], "width": 2},
             marker={"symbol": SYMBOLS[position], "size": 8},
             customdata=rows[["player", "tier"]],
             hovertemplate=(
@@ -1053,7 +1090,11 @@ def drop_off_chart(
         )
     for pick in picks:
         fig.add_vline(
-            pick, line_width=1, line_dash="dot", line_color=c["line"], layer="below"
+            pick,
+            line_width=1,
+            line_dash="dot",
+            line_color=COLORS["line"],
+            layer="below",
         )
     fig.update_layout(
         height=380,
@@ -1065,6 +1106,29 @@ def drop_off_chart(
     return fig
 
 
+GUIDES = {
+    PLAN: """
+1. **Set your draft slot** on the left: your place in the draft order.
+2. **Go round by round.** The page says which position is hardest to wait on. Choose
+   the positions you want, then tick **Want** beside the players you like. Two picks
+   in a row, like 12 and 13, are planned together.
+3. **Take it to the live draft** when you're done. Your plan is saved, and each player
+   who's still there gets a button on your turn.
+""",
+    LIVE: """
+1. **Set your draft slot** on the left: your place in the draft order.
+2. **After every pick, type the player's name** and press Enter. The page knows whose
+   turn it is. If the search can't find him, press **Skip**, which keeps the count
+   right. Made a mistake? Press **Undo**.
+3. **On your turn, choose from your plan or the three suggestions.** The first is the
+   one it costs most to pass on. Once your starters are set, they're for your bench.
+
+**To practice**, press **Fill in picks**: the other teams draft as they really did that
+year, up to your turn. Make your pick, then press it again. At the end you see your team
+and how it would have done.
+""",
+}
+
 if not paths.DRAFT_BOARD_CSV.exists():
     st.error(
         f"Run step 7 first. Missing: {paths.DRAFT_BOARD_CSV.name}",
@@ -1073,7 +1137,6 @@ if not paths.DRAFT_BOARD_CSV.exists():
     st.stop()
 
 board = load((paths.DRAFT_BOARD_CSV.stat().st_mtime, paths.ADP_CSV.stat().st_mtime))
-c = palette()
 
 seasons = sorted(board["season"].unique(), reverse=True)
 if "season" not in st.session_state:
@@ -1103,63 +1166,23 @@ picks = snake_picks(slot)
 if season < 2024:  # drafts were a round shorter
     picks = picks[:-1]
 
-st.title("Draft board")
-with st.expander("New here? How to read this page"):
-    st.markdown(
-        f"""
-**The idea.** Good players run out faster at some positions than others. At each
-pick, take the position that will be much worse by your next turn, and wait on the
-ones that won't.
-
-- **Extra points:** how many more points than a free player a pick like this gives
-  you over a season. A free player is the best one nobody in the league is starting.
-  It's the average for players taken around the same spot at that position since
-  2018, not a forecast for that one player. It lets you compare positions fairly:
-  quarterbacks score the most, but so do the free ones.
-- **Waiting costs:** the extra points you'd expect now, minus what you'd expect at
-  your later pick. 45 means waiting loses you about 45 points over the season, or
-  2 to 3 a week.
-- **Usual pick (ADP):** where he goes in an average draft.
-- **Tier:** players at a position worth about the same. Inside a tier, either one
-  is fine, so take the one you like.
-
-**Your team starts** 1 quarterback, 2 running backs, 2 wide receivers, 1 tight end,
-1 flex (a running back, receiver or tight end), 1 kicker and 1 defense.
-
-**Plan first.** In *{PLAN}*, choose your season and slot, then for each round pick
-the positions you want and add the players you like, favorite first. The list is
-saved, and shows up in *{LIVE}* with a button for each player who's still there. Two
-picks in a row, like 12 and 13, are planned together.
-
-- **Projected:** the points a player is projected to score over the season.
-
-**On draft day**, choose *{LIVE}* on the left, then:
-1. Set your draft slot.
-2. After each pick, type part of the player's name in the search box at the top and
-   press Enter. If several fit, press the right one. The page knows whose pick is
-   up from your slot. Or turn on **Follow ESPN's picks** to have picks marked for
-   you, if ESPN shares them live.
-3. For a player who's rarely drafted, type his full name, then press his button. If
-   the search can't find someone, press **Skip**. That keeps the pick number right.
-4. When it's your turn, choose one of the three players named at the top. The
-   first is the one it costs most to pass on. Once your starters are set, they're
-   for your bench: the thinner of running back and receiver first, by **upside**,
-   the extra points the best tenth of players like him reached.
-5. Take a kicker and a defense whenever you like. The page names some once they're
-   all you have picks left for.
-
-Marked the wrong player? Press **Undo**, or change him in **The draft, pick by
-pick**.
-
-**To practice**, choose *{LIVE}*, a season and your slot. Press **Fill in picks** to
-have the other teams draft as they really did in our league that year, up to your
-turn. Make your pick, then press it again.
-
-**How far to trust it.** It's a guide. On our 2022-2025 drafts, always taking the
-position that cost most to wait on did about as well as taking the next player by
-ADP.
-"""
-    )
+page_title(
+    "Live draft" if live else "Plan my draft",
+    "Mark each pick as it's made, and see who to take on your turn."
+    if live
+    else "Decide who you want at each of your picks before draft day.",
+)
+# Open for someone who hasn't used the page yet, and only when the visit starts.
+if "guide_open" not in st.session_state:
+    st.session_state["guide_open"] = not (saved().get("plan") or saved().get("undo"))
+with st.expander(
+    "How to use this page",
+    expanded=st.session_state["guide_open"],
+    icon=":material/help:",
+):
+    st.markdown(GUIDES[mode])
+    with st.popover("What the words mean"):
+        glossary()
 # --- Where the draft stands -------------------------------------------------
 mine = everyone.iloc[0:0]
 all_left = everyone
@@ -1285,10 +1308,12 @@ if live:
             end = len(picks) * TEAMS + 1
             named = suggestions(left, mine, current, now, later or end)
         suggestion_cards(named, mine, season, now, later, up, planned)
-    pick_table(
-        season, drafted, all_left[all_left["adp"].notna()], picks, current, owners
-    )
     positions = choose_positions(done)
+    player_list, second, wait = st.tabs(["Players", "Pick by pick", "Wait or take?"])
+    with second:
+        pick_table(
+            season, drafted, all_left[all_left["adp"].notna()], picks, current, owners
+        )
 else:
     # --- Your plan ----------------------------------------------------------
     positions = list(NAMES)
@@ -1322,6 +1347,13 @@ else:
         disabled=place + 1 == len(groups),
         width="stretch",
     )
+    coming = [pick for pick in picks if pick >= now]
+    later = pick_to_wait_for(coming, now)
+    if rounds[-1] > len(picks) - LAST_ROUNDS:
+        st.markdown("Most teams take their kicker and defense in the last two rounds.")
+        positions = list(ALL_NAMES)
+    if later is not None:
+        st.markdown(advice(waiting(left, current, now, later), later, done, live))
     wanted_positions, chosen = plan_entry(plan, rounds)
     position_key = f"want_positions_{season}_{'-'.join(map(str, rounds))}"
     st.session_state[position_key] = wanted_positions
@@ -1355,7 +1387,8 @@ else:
             player = by_label.loc[label]
             name, up, drop = st.columns([8, 1, 1], vertical_alignment="center")
             name.markdown(
-                f"**{order + 1}. {player['player']}** :small[:gray[{facts(player)}. "
+                f"**{order + 1}. {player['player']}** {badge(player['position'])} "
+                f":small[:gray[{facts(player)}. "
                 f"{odds_text(player, 1, now)}.]]"
             )
             up.button(
@@ -1385,41 +1418,39 @@ else:
         with st.popover("Clear plan"):
             st.markdown(f"Remove your whole {season} plan?")
             st.button("Yes, clear it", on_click=clear_plan, args=(season,))
-    coming = [pick for pick in picks if pick >= now]
-    later = pick_to_wait_for(coming, now)
-    if rounds[-1] > len(picks) - LAST_ROUNDS:
-        st.markdown("Most teams take their kicker and defense in the last two rounds.")
-        positions = list(ALL_NAMES)
-    if later is not None:
-        st.markdown(advice(waiting(left, current, now, later), later, done, live))
-    player_list, whole = st.tabs(["Players", "Your whole plan"])
+    player_list, whole, wait = st.tabs(["Players", "Your whole plan", "Wait or take?"])
     # --- The whole draft at a glance ----------------------------------------
     glance = whole_plan(everyone, picks, plan)
     glance_key = f"glance_{season}_{slot}"
     whole.dataframe(
         glance,
         hide_index=True,
-        height=35 * (len(glance) + 1) + 3,
+        height=fit(len(glance)),
         key=glance_key,
         on_select=lambda: open_row(turn_key, glance_key, groups),
         selection_mode="single-row",
         column_config={
             "Round": st.column_config.NumberColumn(width=50),
             "Pick": st.column_config.NumberColumn(width=45),
-            "You want": st.column_config.TextColumn(width=220),
-            "Hardest to wait on": st.column_config.TextColumn(width=150),
+            "You want": st.column_config.TextColumn(
+                width=220,
+                help="Your plan, with each player's chance of still being there.",
+            ),
+            "Hardest to wait on": st.column_config.TextColumn(
+                width=150,
+                help="The position that loses the most extra points by your next turn, "
+                "and how many.",
+            ),
         },
     )
     whole.caption(
-        "Tick a round to open it. You want: your plan from above, with each player's chance of still being "
-        "there. The position columns name the best player likely to be there, with the "
-        "extra points to expect from that position at that pick. Hardest to wait on: "
-        "the position that loses the most by your next turn, and how much."
+        "Tick a round to open it. The position columns name the best player likely to "
+        "be there, with the extra points to expect at that pick."
     )
 
 # --- Take now or wait -------------------------------------------------------
 later = pick_to_wait_for(coming, now)
-with st.container():
+with wait:
     if later is not None and set(positions) & set(NAMES):
         st.subheader("What waiting costs")
         costs = waiting(left, current, now, later)
@@ -1437,18 +1468,30 @@ with st.container():
                 }
             )[costs["position"].isin(positions)],
             hide_index=True,
-        )
-        st.caption(
-            "Waiting costs: extra points now minus extra points at the later pick. The "
-            "names are who's most likely to be the best one left. The points average "
-            "over everyone who might be."
+            column_config={
+                "Waiting costs": st.column_config.NumberColumn(
+                    help=GLOSSARY["Waiting costs"]
+                ),
+                f"Best at pick {now}": st.column_config.TextColumn(
+                    help="Who's most likely to be the best one left."
+                ),
+                f"Best at pick {later}": st.column_config.TextColumn(
+                    help="Who's most likely to be the best one left by then."
+                ),
+                "Points now": st.column_config.NumberColumn(
+                    help="Extra points to expect if you take one now, averaged over "
+                    "everyone who might be there."
+                ),
+                "Points later": st.column_config.NumberColumn(
+                    help="Extra points to expect if you wait."
+                ),
+            },
         )
 
 # --- The players ------------------------------------------------------------
-with player_list if not live else st.container():
+with player_list:
     listed = all_left[all_left["adp"].notna()]
     if live:
-        st.subheader("Players")
         shown = listed[listed["position"].isin(positions)]
     else:
         st.caption(
@@ -1476,57 +1519,26 @@ with player_list if not live else st.container():
             "Warning signs": shown["warning_signs"].fillna(""),
         }
     ).reset_index(drop=True)
-    whole, percent = "%.0f", "%.0f%%"
-    columns = {
-        "Tier": st.column_config.NumberColumn(
-            help=f"Players within {TIER_GAP} points of the best in the tier. In past "
-            "seasons, two players in a tier were close to a coin flip."
-        ),
-        "Usual pick": st.column_config.NumberColumn(
-            format="%.1f", help="ADP: where he goes in an average draft."
-        ),
-        "Projected": st.column_config.NumberColumn(
-            format=whole, help="Points he's projected to score over the season."
-        ),
-        "Last year": st.column_config.NumberColumn(
-            format=whole, help="Points he scored the season before. Blank for a rookie."
-        ),
-        "Extra points": st.column_config.NumberColumn(
-            format=whole,
-            help="Points above a free player over the season, on average, from players "
-            "drafted around the same spot at his position.",
-        ),
-        "Best case": st.column_config.NumberColumn(
-            format=whole, help="Extra points the top tenth of those players reached."
-        ),
-        "Helps": st.column_config.NumberColumn(
-            format=percent, help="Share of those players who beat a free player."
-        ),
-        "Busts": st.column_config.NumberColumn(
-            format=percent,
-            help="Share of those players who finished 12 or more places below their cost "
-            "at their position.",
-        ),
-        "Warning signs": st.column_config.TextColumn(
-            width="medium",
-            help="Things known before the season that can go with busts.",
-        ),
-    }
+    columns = dict(PLAYER_COLUMNS)
     for pick in dict.fromkeys([now, later]):
         if pick is not None and pick != current:
             odds = chance_left(shown["adp_rank"], current, pick) * 100
             table.insert(
-                table.columns.get_loc("Extra points"), f"At {pick}", odds.values
+                table.columns.get_loc("Extra points"), f"There at {pick}", odds.values
             )
-            columns[f"At {pick}"] = st.column_config.NumberColumn(
-                format=percent, help=f"Chance he's still there at pick {pick}."
+            columns[f"There at {pick}"] = st.column_config.NumberColumn(
+                format=PERCENT, help=f"Chance he's still there at pick {pick}."
             )
+    if not st.toggle(
+        "Show all columns", help="Adds " + ", ".join(MORE_COLUMNS).lower() + "."
+    ):
+        table = table.drop(columns=MORE_COLUMNS)
     if live:
         if planned:
             rounds = shown["label"].map(planned)
             table.insert(table.columns.get_loc("Pos"), "Plan", rounds.values)
             columns["Plan"] = st.column_config.NumberColumn(
-                help="The round you planned to take him."
+                format="%d", help="The round you planned to take him."
             )
         table.insert(0, "Drafted", False)
         columns["Drafted"] = st.column_config.CheckboxColumn(
@@ -1535,8 +1547,9 @@ with player_list if not live else st.container():
         # A new key after every pick, so old ticks don't land on the wrong row.
         key = f"list_{season}_{'-'.join(positions)}_{hash(tuple(drafted))}"
         st.data_editor(
-            table,
+            table.style.map(position_color, subset=["Pos"]),
             hide_index=True,
+            placeholder="–",
             height=600,
             key=key,
             disabled=[name for name in table.columns if name != "Drafted"],
@@ -1549,8 +1562,9 @@ with player_list if not live else st.container():
         columns["Want"] = st.column_config.CheckboxColumn(width="small")
         key = f"want_{season}_{slot}_{hash((*rounds, *wanted_positions, *chosen))}"
         st.data_editor(
-            table,
+            table.style.map(position_color, subset=["Pos"]),
             hide_index=True,
+            placeholder="–",
             height=600,
             key=key,
             disabled=[name for name in table.columns if name != "Want"],
@@ -1559,8 +1573,8 @@ with player_list if not live else st.container():
             args=(season, rounds, key, shown["label"].tolist()),
         )
     st.caption(
-        "Point at a column's name to see what it means. Extra points, Best case, Helps and "
-        "Busts describe players drafted around the same spot, not him in particular."
+        "Point at a column's name to see what it means. Extra points, Best case, Helps "
+        "and Busts describe players drafted around the same spot, not him in particular."
     )
     if players["projection"].isna().all():
         st.caption(f"Nobody's {season} preseason projections were saved.")
@@ -1573,12 +1587,13 @@ with player_list if not live else st.container():
         st.caption("Projected is ESPN's, from before the season.")
 
 # --- Drop-offs --------------------------------------------------------------
-st.subheader("How fast each position runs out")
-charted = [p for p in positions if p in NAMES] or list(NAMES)
-st.plotly_chart(drop_off_chart(left, charted, coming, c), width="stretch")
-st.caption(
-    "Each mark is a player. Higher is better: extra points is how much more than a "
-    "free player you'd expect from a pick like him over the season. Dotted lines are "
-    "your picks. Where a line falls steeply between two of them, don't wait. Where "
-    "it's flat, you can."
-)
+with wait:
+    st.subheader("How fast each position runs out")
+    charted = [p for p in positions if p in NAMES] or list(NAMES)
+    st.plotly_chart(drop_off_chart(left, charted, coming), width="stretch")
+    st.caption(
+        "Each mark is a player. Higher is better: extra points is how much more than a "
+        "free pickup you'd expect from a pick like him over the season. Dotted lines are "
+        "your picks. Where a line falls steeply between two of them, don't wait. Where "
+        "it's flat, you can."
+    )
