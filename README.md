@@ -106,7 +106,7 @@ and a guide at the top explains every term:
   suggests bench depth and points out shared bye weeks. Mark each player as taken
   or yours as the picks are made, paste the list of picks, or let the page follow
   the draft on ESPN. Whether ESPN shares picks before a draft ends isn't tested
-  yet, so try it in a mock draft first.
+  yet, so try it in a mock draft first. At the end it sums up your team.
 
 It's a guide: on our 2022-2025 drafts, always following it did about as well as
 drafting straight by ADP.

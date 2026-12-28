@@ -53,7 +53,7 @@ def best_left(players: pd.DataFrame, chance: pd.Series) -> tuple[float, str]:
     to worst, with a better than even chance that he or someone above him lasts.
     """
     expected, all_gone, likely = 0.0, 1.0, "nobody"
-    ranked = players.sort_values("value_avg", ascending=False)
+    ranked = players.sort_values("value_avg", ascending=False, kind="stable")
     for index, value, name in zip(ranked.index, ranked["value_avg"], ranked["player"]):
         expected += all_gone * chance[index] * value
         all_gone *= 1 - chance[index]

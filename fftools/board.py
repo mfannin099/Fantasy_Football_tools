@@ -11,6 +11,7 @@ finished seasons only, so a mock draft of 2024 doesn't know how 2024 went.
 
 import numpy as np
 import pandas as pd
+from scipy.optimize import isotonic_regression
 
 from fftools.adp_projections import last_week
 from fftools.busts import POSITIONS, RED_FLAGS, SHORT, finish_ranks, is_bust, signs
@@ -70,6 +71,23 @@ def _similar(board: pd.DataFrame) -> pd.DataFrame:
                 "similar_players": len(similar),
             }
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def _level(board: pd.DataFrame) -> pd.DataFrame:
+    """Smooth the values so a cheaper player is never worth more than a dearer one.
+
+    Late in the draft a couple of lucky seasons among few similar players can
+    lift a TE25 above a TE10. Those bumps are averaged out.
+    """
+    columns = ["value_avg", "value_high"]
+    known = board.dropna(subset=columns).sort_values("adp_pos_rank")
+    level = board[columns].copy()
+    for _, group in known.groupby(["season", "position"]):
+        for column in columns:
+            level.loc[group.index, column] = isotonic_regression(
+                group[column], weights=group["similar_players"], increasing=False
+            ).x
+    return level
 
 
 def _tiers(board: pd.DataFrame, gap: float = TIER_GAP) -> pd.Series:
@@ -173,6 +191,7 @@ def draft_board(
     """
     board = _costs_and_results(adp)
     board = board.join(_similar(board)).join(_warning_signs(board, nfl))
+    board[["value_avg", "value_high"]] = _level(board)
     board = board.join(_tiers(board)).join(_byes(board, nfl, byes))
     board["tier"] = board["tier"].astype("Int64")
     board["player_id"] = board["player_id"].astype("Int64")

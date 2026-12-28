@@ -309,7 +309,8 @@ season's ADP, it's that season's top 36.
 ### `data/7_players_taken.json`
 
 Written by the app's Draft board page, not by a step, so a refresh mid-draft
-doesn't lose anything: your draft slot, whether you're in Live draft, and each
+doesn't lose anything: your draft slot, whether you're in Live draft, the season
+you chose (`season`, blank for the newest), and each
 season's players on your team (`mine`), players taken by others (`taken`) and
 count of picks not listed (`other`). `follow` is whether the page follows ESPN's
 picks, and `league` the ESPN league it reads (blank = ours). **Clear all** on the page empties a season's marks.
@@ -342,8 +343,8 @@ match ours for them.
 | `proj_rank` | number | His place at his position by ESPN's projection, among everyone ESPN projected |
 | `espn_vs_cost` | number | `proj_rank` minus `adp_pos_rank`. 6 or more means ESPN ranks him well below his cost, the one warning sign that went with busts |
 | `tier` | number | His tier at his position, 1 = best. A tier holds players within 20 points of the best `value_avg` in it. Past players in the same tier were close to a coin flip against each other (54%) |
-| `value_avg` | number | Average value of similar players |
-| `value_high` | number | High end: the 90th percentile of similar players |
+| `value_avg` | number | Average value of similar players, smoothed so a cheaper player at a position is never worth more than a dearer one |
+| `value_high` | number | High end: the 90th percentile of similar players, smoothed the same way |
 | `useful_rate` | number | Share of similar players who beat a free pickup, 0-1 |
 | `bust_rate` | number | Share of similar players who busted (finished 12+ places below their cost at their position), 0-1 |
 | `similar_players` | number | How many players those numbers come from |

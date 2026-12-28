@@ -81,7 +81,7 @@ def load(stamp: float) -> pd.DataFrame:
 
 
 def saved() -> dict:
-    """Your slot, whether the draft is live, and players taken by season."""
+    """The page's settings, and players taken by season."""
     if not paths.TAKEN_JSON.exists():
         return {}
     return json.loads(paths.TAKEN_JSON.read_text())
@@ -92,7 +92,14 @@ def save(**changes: object) -> None:
 
 
 def save_settings() -> None:
-    save(slot=st.session_state["slot"], live=st.session_state["mode"] == LIVE)
+    save(
+        slot=st.session_state["slot"],
+        live=st.session_state["mode"] == LIVE,
+        # Blank for the newest, so next year's board opens on next year.
+        season=None
+        if st.session_state["season"] == seasons[0]
+        else int(st.session_state["season"]),
+    )
 
 
 def save_espn() -> None:
@@ -301,6 +308,59 @@ def team_line(mine: pd.DataFrame) -> str:
     )
 
 
+def summary(mine: pd.DataFrame) -> None:
+    """Your finished team: who starts, what to expect, and what to watch."""
+    team = mine.set_index("player")
+    rows = [
+        {
+            "Spot": spot,
+            "Player": player or "empty",
+            **(
+                {
+                    "Usual pick": team.at[player, "adp"],
+                    "Bye": team.at[player, "bye"],
+                    "Extra points": team.at[player, "value_avg"],
+                    "Best case": team.at[player, "value_high"],
+                    "Really scored": team.at[player, "value"],
+                    "Warning signs": team.at[player, "warning_signs"],
+                }
+                if player
+                else {}
+            ),
+        }
+        for spot, player in lineup_spots(mine)
+    ]
+    table = pd.DataFrame(rows)
+    if not mine["season_over"].all():
+        table = table.drop(columns="Really scored")
+    st.subheader("Your team")
+    st.dataframe(
+        table.fillna({"Warning signs": ""}),
+        hide_index=True,
+        height=35 * (len(table) + 1) + 3,
+        column_config={
+            "Usual pick": st.column_config.NumberColumn(format="%.1f"),
+            "Extra points": st.column_config.NumberColumn(format="%.0f"),
+            "Best case": st.column_config.NumberColumn(format="%.0f"),
+            "Really scored": st.column_config.NumberColumn(format="%.0f"),
+        },
+    )
+    st.caption(
+        "Starters are filled in the order you drafted. Extra points and Best case are "
+        "points above a free player that picks like these returned. Really scored is "
+        "the same for him, once a season is over. Your kicker and defense aren't "
+        "listed."
+    )
+    shared = mine[
+        mine.duplicated(["position", "bye"], keep=False) & mine["bye"].notna()
+    ]
+    for (position, bye), group in shared.groupby(["position", "bye"], sort=False):
+        st.markdown(
+            f"- **Week {bye:.0f}:** {' and '.join(group['player'])} are off "
+            f"({NAMES[position].lower()}s)."
+        )
+
+
 def whole_plan(
     players: pd.DataFrame, positions: list[str], picks: list[int]
 ) -> pd.DataFrame:
@@ -308,7 +368,7 @@ def whole_plan(
     rows = []
     for number, pick in enumerate(picks, start=1):
         row = {"Round": number, "Pick": pick}
-        if number > ROUNDS - LAST_PICKS:
+        if number > len(picks) - LAST_PICKS:
             rows.append({**row, "Hardest to wait on": "Kicker or defense"})
             continue
         costs = waiting(players, 1, pick, pick_to_wait_for(picks, pick))
@@ -376,11 +436,15 @@ c = palette()
 
 if "slot" not in st.session_state:
     st.session_state["slot"] = saved().get("slot", 1)
+seasons = sorted(board["season"].unique(), reverse=True)
+if "season" not in st.session_state:
+    last = saved().get("season")
+    st.session_state["season"] = last if last in seasons else seasons[0]
 if "mode" not in st.session_state:
     st.session_state["mode"] = LIVE if saved().get("live") else PLAN
 with st.sidebar:
     mode = st.radio("Mode", [PLAN, LIVE], key="mode", on_change=save_settings)
-    season = st.selectbox("Season", sorted(board["season"].unique(), reverse=True))
+    season = st.selectbox("Season", seasons, key="season", on_change=save_settings)
     slot = st.selectbox(
         "Your draft slot",
         range(1, TEAMS + 1),
@@ -391,6 +455,8 @@ with st.sidebar:
 live = mode == LIVE
 players = board[board["season"] == season].sort_values(["adp_rank", "player"])
 picks = snake_picks(slot)
+if season < 2024:  # drafts were a round shorter
+    picks = picks[:-1]
 
 st.title("Draft board")
 with st.expander("New here? How to read this page"):
@@ -511,8 +577,11 @@ if live:
             args=(season,),
             help="Every kicker, defense or unlisted player taken, by you or anyone.",
         )
-        st.button("Clear all", on_click=clear, args=(season,))
-    mine = players[labels.isin(st.session_state[keys["mine"]])]
+        with st.popover("Clear all"):
+            st.markdown(f"Remove every {season} pick you've marked?")
+            st.button("Yes, clear them", on_click=clear, args=(season,))
+    # In the order you drafted them, which decides who starts and who's on the bench.
+    mine = players.set_index("label", drop=False).loc[st.session_state[keys["mine"]]]
     left = players[
         ~labels.isin(st.session_state[keys["mine"]] + st.session_state[keys["taken"]])
     ]
@@ -522,6 +591,8 @@ done = filled(mine)
 coming = [pick for pick in picks if pick >= current]
 if not coming or left.empty:
     st.info("Your draft is over: you have no picks left.")
+    if len(mine):
+        summary(mine)
     st.stop()
 
 if live:
@@ -531,15 +602,18 @@ if live:
         if now == current
         else f"Pick {current} is up. Yours is {now}, {now - current} away"
     )
-    st.markdown(team_line(mine))
-    later = pick_to_wait_for(coming, now)
-    if len(coming) > LAST_PICKS and later is not None:
-        if now != current:
-            st.markdown(f"**Likely to be there at pick {now}:**")
-        elif now + 1 in coming:
-            st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
-        named = suggestions(left, mine, current, now, later)
-        suggestion_cards(named, mine, season, later, up=now == current)
+    # In a box of its own: the number of lines in it changes from pick to pick, and
+    # Streamlit would redraw everything below, making the page jump.
+    with st.container():
+        st.markdown(team_line(mine))
+        later = pick_to_wait_for(coming, now)
+        if len(coming) > LAST_PICKS and later is not None:
+            if now != current:
+                st.markdown(f"**Likely to be there at pick {now}:**")
+            elif now + 1 in coming:
+                st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
+            named = suggestions(left, mine, current, now, later)
+            suggestion_cards(named, mine, season, later, up=now == current)
     positions = choose_positions(done)
 else:
     # --- The whole draft at a glance ----------------------------------------
@@ -573,33 +647,34 @@ else:
 
 # --- Take now or wait -------------------------------------------------------
 later = pick_to_wait_for(coming, now)
-if len(coming) <= LAST_PICKS:
-    st.info("Your last two picks are for a kicker and a defense, not on this page.")
-elif later is not None:
-    if live:
-        st.subheader("What waiting costs")
-    elif now + 1 in coming:
-        st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
-    costs = waiting(left, current, now, later)
-    st.markdown(advice(costs, later, done, live))
-    st.dataframe(
-        pd.DataFrame(
-            {
-                "Position": costs["position"].map(NAMES),
-                "Waiting costs": costs["cost"],
-                f"Best at pick {now}": costs["now"],
-                "Points now": costs["now_points"],
-                f"Best at pick {later}": costs["later"],
-                "Points later": costs["later_points"],
-            }
-        )[costs["position"].isin(positions)],
-        hide_index=True,
-    )
-    st.caption(
-        "Waiting costs: extra points now minus extra points at the later pick. The "
-        "names are who's most likely to be the best one left. The points average "
-        "over everyone who might be."
-    )
+with st.container():
+    if len(coming) <= LAST_PICKS:
+        st.info("Your last two picks are for a kicker and a defense, not on this page.")
+    elif later is not None:
+        if live:
+            st.subheader("What waiting costs")
+        elif now + 1 in coming:
+            st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
+        costs = waiting(left, current, now, later)
+        st.markdown(advice(costs, later, done, live))
+        st.dataframe(
+            pd.DataFrame(
+                {
+                    "Position": costs["position"].map(NAMES),
+                    "Waiting costs": costs["cost"],
+                    f"Best at pick {now}": costs["now"],
+                    "Points now": costs["now_points"],
+                    f"Best at pick {later}": costs["later"],
+                    "Points later": costs["later_points"],
+                }
+            )[costs["position"].isin(positions)],
+            hide_index=True,
+        )
+        st.caption(
+            "Waiting costs: extra points now minus extra points at the later pick. The "
+            "names are who's most likely to be the best one left. The points average "
+            "over everyone who might be."
+        )
 
 # --- Drop-offs --------------------------------------------------------------
 st.subheader("How fast each position runs out")
