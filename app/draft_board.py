@@ -1,8 +1,8 @@
 """Draft board: plan your draft, then use it live on draft day.
 
-Plan mode shows who is likely to be there at each of your picks. Live mode does
-the same from the players really taken so far. Both ask one question: which
-position do you lose the most on by waiting?
+Plan mode shows who is likely to be there at each of your picks. Live mode names
+three players to take, from the players really left and the spots you still need.
+Both ask one question: which position do you lose the most on by waiting?
 
 Reads step 7's board. Your slot and the marked players are saved to data/, so a
 refresh or a visit to another page doesn't lose them.
@@ -21,10 +21,13 @@ from fftools.draft import (
     ROUNDS,
     best_left,
     chance_left,
+    filled,
+    lineup_spots,
     pick_to_wait_for,
     snake_picks,
+    suggestions,
 )
-from fftools.lineup import FLEX_POSITIONS, STARTERS, TEAMS
+from fftools.lineup import TEAMS
 
 FIRST_LEAGUE_SEASON = 2022
 NAMES = {
@@ -103,6 +106,12 @@ def tick(season: int, table_key: str, labels: list[str]) -> None:
     save_marks(season)
 
 
+def draft(season: int, label: str) -> None:
+    """Add a suggested player to your team."""
+    st.session_state[f"mine_{season}"] = [*st.session_state[f"mine_{season}"], label]
+    save_marks(season)
+
+
 def clear(season: int) -> None:
     st.session_state[f"mine_{season}"] = []
     st.session_state[f"taken_{season}"] = []
@@ -139,12 +148,6 @@ def waiting(players: pd.DataFrame, current: int, now: int, later: int) -> pd.Dat
     return pd.DataFrame(rows).sort_values("cost", ascending=False, kind="stable")
 
 
-def filled(mine: pd.DataFrame) -> list[str]:
-    """QB and TE once you have one: you only start one of each."""
-    have = mine["position"].value_counts()
-    return [p for p in ("QB", "TE") if have.get(p, 0) >= STARTERS[p]]
-
-
 def advice(costs: pd.DataFrame, later: int, skip: list[str]) -> str:
     """The comparison in one or two plain sentences."""
     open_costs = costs[~costs["position"].isin(skip)]
@@ -169,6 +172,62 @@ def advice(costs: pd.DataFrame, later: int, skip: list[str]) -> str:
         text += " You already have a " + " and a ".join(NAMES[p].lower() for p in skip)
         text += ", and you only start one" + (" of each." if len(skip) > 1 else ".")
     return text
+
+
+def why(player: pd.Series, later: int) -> str:
+    """One line on why a player is suggested."""
+    cost = points(player["gain"])
+    if cost >= SMALL_COST:
+        reason = f"Passing costs about {cost} points by pick {later}."
+    else:
+        reason = f"Little lost by waiting until pick {later}."
+    if player["spot"]:
+        reason += f" Fills your {player['spot']} spot."
+    return reason
+
+
+def suggestion_cards(picks: pd.DataFrame, season: int, later: int, up: bool) -> None:
+    """The players to take, best first, with a button once it's your turn."""
+    for place, (col, (_, player)) in enumerate(zip(st.columns(3), picks.iterrows())):
+        with col.container(border=True, height="stretch"):
+            st.markdown(f"**{place + 1}. {player['player']}**")
+            st.caption(
+                f"{player['position']}, tier {player['tier']:.0f}, usual pick "
+                f"{player['adp']:.0f}, {points(player['value_avg'])} extra points"
+            )
+            st.markdown(why(player, later))
+            if pd.notna(player["warning_signs"]):
+                st.markdown(f":orange[:material/warning: {player['warning_signs']}]")
+            if up:
+                st.button(
+                    "Draft him",
+                    key=f"draft_{player['label']}",
+                    type="primary" if place == 0 else "secondary",
+                    on_click=draft,
+                    args=(season, player["label"]),
+                    width="stretch",
+                )
+
+
+def choose_positions(done: list[str]) -> list[str]:
+    """The positions to show. A live draft drops the ones you're done with."""
+    chosen = st.pills(
+        "Show positions",
+        list(NAMES),
+        format_func=NAMES.get,
+        selection_mode="multi",
+        help="Choose one or more, or none for all four. A live draft leaves out "
+        "quarterback and tight end once you have one.",
+    )
+    return [p for p in NAMES if p in chosen] or [p for p in NAMES if p not in done]
+
+
+def team_line(mine: pd.DataFrame) -> str:
+    """Your spots as badges: blue once filled, grey while empty."""
+    return " ".join(
+        f":blue-badge[{spot}: {player}]" if player else f":gray-badge[{spot}: empty]"
+        for spot, player in lineup_spots(mine)
+    )
 
 
 def whole_plan(
@@ -287,12 +346,12 @@ ones that won't.
 
 **On draft day**, choose *{LIVE}* on the left, then:
 1. Set your draft slot.
-2. After every pick, tick **Taken**, or **Mine** if it was you. You can also
-   type names on the left, which is quicker.
+2. Type each player taken on the left and press Enter, or tick **Taken** in the
+   list. For yours, press **Draft him**, or type him under **My team**.
 3. When a kicker, a defense or someone not listed goes, add 1 to **Other picks
    made**. That keeps the pick number right.
-4. When it's your turn, read the sentence under *Your pick*, then choose a player
-   from the top tier left at that position.
+4. When it's your turn, choose one of the three players named at the top. The
+   first is the one it costs most to pass on.
 5. Use your last two picks on a kicker and a defense.
 
 **How far to trust it.** It's a guide. On our 2022-2025 drafts, always taking the
@@ -300,16 +359,6 @@ position that cost most to wait on did about as well as taking the next player b
 ADP. Practice in *{LIVE}* with an old season first, then use **Clear all**.
 """
     )
-chosen = st.pills(
-    "Show positions",
-    list(NAMES),
-    format_func=NAMES.get,
-    selection_mode="multi",
-    help="Choose one or more, or none for all four. The advice always compares "
-    "all four.",
-)
-positions = [p for p in NAMES if p in chosen] or list(NAMES)
-
 # --- Where the draft stands -------------------------------------------------
 mine = players.iloc[0:0]
 left, current = players, 1
@@ -353,6 +402,7 @@ if live:
     ]
     current = len(players) - len(left) + st.session_state[keys["other"]] + 1
 
+done = filled(mine)
 coming = [pick for pick in picks if pick >= current]
 if not coming or left.empty:
     st.info("Your draft is over: you have no picks left.")
@@ -365,15 +415,19 @@ if live:
         if now == current
         else f"Pick {current} is up. Yours is {now}, {now - current} away"
     )
-    have = mine["position"].value_counts()
-    need = [
-        f"{NAMES[p]} {min(have.get(p, 0), STARTERS[p])} of {STARTERS[p]}" for p in NAMES
-    ]
-    spare = sum(max(have.get(p, 0) - STARTERS[p], 0) for p in FLEX_POSITIONS)
-    need.append(f"Flex {min(spare, 1)} of 1")
-    st.caption("Your starters so far: " + ", ".join(need) + ".")
+    st.markdown(team_line(mine))
+    later = pick_to_wait_for(coming, now)
+    if len(coming) > LAST_PICKS and later is not None:
+        if now != current:
+            st.markdown(f"**Likely to be there at pick {now}:**")
+        elif now + 1 in coming:
+            st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
+        named = suggestions(left, mine, current, now, later)
+        suggestion_cards(named, season, later, up=now == current)
+    positions = choose_positions(done)
 else:
     # --- The whole draft at a glance ----------------------------------------
+    positions = choose_positions(done)
     st.subheader("Your draft, pick by pick")
     plan = whole_plan(players, positions, picks)
     st.dataframe(
@@ -406,26 +460,29 @@ later = pick_to_wait_for(coming, now)
 if len(coming) <= LAST_PICKS:
     st.info("Your last two picks are for a kicker and a defense, not on this page.")
 elif later is not None:
-    costs = waiting(left, current, now, later)
-    st.markdown(advice(costs, later, filled(mine)))
-    cards = costs[costs["position"].isin(positions)]
-    if now + 1 in coming:
+    if live:
+        st.subheader("What waiting costs")
+    elif now + 1 in coming:
         st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
-    for col, row in zip(st.columns(max(len(cards), 1)), cards.itertuples()):
-        with col.container(border=True):
-            st.metric(
-                NAMES[row.position],
-                f"-{row.cost}" if row.cost else "0",
-                help=f"Points you'd expect to lose by waiting until pick {later}.",
-            )
-            st.markdown(
-                f"**Pick {now}:** {row.now}  \nabout {row.now_points} extra points"
-                f"\n\n**Pick {later}:** {row.later}  \nabout {row.later_points} extra points"
-            )
+    costs = waiting(left, current, now, later)
+    st.markdown(advice(costs, later, done))
+    st.dataframe(
+        pd.DataFrame(
+            {
+                "Position": costs["position"].map(NAMES),
+                "Waiting costs": costs["cost"],
+                f"Best at pick {now}": costs["now"],
+                "Points now": costs["now_points"],
+                f"Best at pick {later}": costs["later"],
+                "Points later": costs["later_points"],
+            }
+        )[costs["position"].isin(positions)],
+        hide_index=True,
+    )
     st.caption(
-        "The big number is what waiting costs: extra points at this pick minus extra "
-        "points at the later one. The names are who's most likely to be the best one "
-        "left. The points average over everyone who might be."
+        "Waiting costs: extra points now minus extra points at the later pick. The "
+        "names are who's most likely to be the best one left. The points average "
+        "over everyone who might be."
     )
 
 # --- Drop-offs --------------------------------------------------------------

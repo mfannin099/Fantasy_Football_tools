@@ -9,9 +9,12 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from fftools.lineup import TEAMS
+from fftools.lineup import FLEX_POSITIONS, STARTERS, TEAMS
 
 ROUNDS = 14  # since 2024
+POSITIONS = ["RB", "WR", "QB", "TE"]  # what the app advises on
+SUGGESTIONS = 3
+SAME_POSITION = 2  # at most this many of them at one position
 
 
 def snake_picks(slot: int) -> list[int]:
@@ -56,3 +59,61 @@ def best_left(players: pd.DataFrame, chance: pd.Series) -> tuple[float, str]:
         if likely == "nobody" and all_gone < 0.5:
             likely = name
     return expected, likely
+
+
+def lineup_spots(mine: pd.DataFrame) -> list[tuple[str, str | None]]:
+    """Your starting spots and who fills each, then the bench. None = empty.
+
+    `mine` needs player and position, in the order you drafted them.
+    """
+    left = list(zip(mine["position"], mine["player"]))
+    spots = []
+    for position in POSITIONS:
+        for _ in range(STARTERS[position]):
+            found = next((p for p in left if p[0] == position), None)
+            if found:
+                left.remove(found)
+            spots.append((position, found and found[1]))
+    flex = next((p for p in left if p[0] in FLEX_POSITIONS), None)
+    if flex:
+        left.remove(flex)
+    spots.append(("FLEX", flex and flex[1]))
+    return spots + [("Bench", player) for _, player in left]
+
+
+def filled(mine: pd.DataFrame) -> list[str]:
+    """QB and TE once you have one: you only start one of each."""
+    have = mine["position"].value_counts()
+    return [p for p in ("QB", "TE") if have.get(p, 0) >= STARTERS[p]]
+
+
+def suggestions(
+    left: pd.DataFrame, mine: pd.DataFrame, current: int, now: int, later: int
+) -> pd.DataFrame:
+    """The players to take at pick `now`, best first.
+
+    `gain` is what passing on a player costs: what waiting until pick `later`
+    costs at his position, less how far he is behind the best one there. Before
+    your turn, only players likely to last until it count.
+    """
+    spots = lineup_spots(mine)
+    empty = [spot for spot, player in spots if player is None]
+    rows = []
+    for position in POSITIONS:
+        group = left[left["position"] == position]
+        if position in filled(mine) or group.empty:
+            continue
+        at_now = chance_left(group["adp_rank"], current, now)
+        cost = best_left(group, at_now)[0]
+        cost -= best_left(group, chance_left(group["adp_rank"], current, later))[0]
+        likely = group[at_now >= 0.5]
+        behind = likely["value_avg"].max() - likely["value_avg"]
+        spot = position if position in empty else None
+        if spot is None and "FLEX" in empty and position in FLEX_POSITIONS:
+            spot = "FLEX"
+        rows.append(likely.assign(gain=cost - behind, spot=spot))
+    if not rows:
+        return left.iloc[0:0].assign(gain=0.0, spot=None)
+    ranked = pd.concat(rows).sort_values(["gain", "value_avg"], ascending=False)
+    ranked = ranked[ranked.groupby("position").cumcount() < SAME_POSITION]
+    return ranked.head(SUGGESTIONS)

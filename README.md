@@ -101,7 +101,8 @@ and a guide at the top explains every term:
 
 - **Plan my draft:** who is likely to be there at each of your picks, and the
   position that's hardest to wait on.
-- **Live draft:** the same advice on draft day. Mark each player as taken or yours
+- **Live draft:** three players to take at your pick, with why and any warning
+  signs, and the spots you still need to fill. Mark each player as taken or yours
   as the picks are made.
 
 It's a guide: on our 2022-2025 drafts, always following it did about as well as
@@ -151,7 +152,7 @@ access is denied, they've probably expired: copy fresh ones.
 | `fftools/busts.py` | The bust rule and the warning signs before a draft (steps 5 and 6) |
 | `fftools/nfl_history.py` | Each NFL player's age, games and usage by season, from nflverse (step 6) |
 | `fftools/board.py` | The draft board: tiers, values and bust rates from similar players (step 7) |
-| `fftools/draft.py` | Your picks, the odds a player lasts, and what waiting costs (the app) |
+| `fftools/draft.py` | Your picks, the odds a player lasts, what waiting costs, and who to take (the app) |
 | `fftools/paths.py` | Every file's name and folder |
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're
