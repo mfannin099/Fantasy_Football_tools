@@ -127,7 +127,8 @@ with short steps at the top:
 To practice, use **Live draft** with any season and slot. **Fill in picks** has the
 other teams draft as they really did in our league that year, up to your turn. Make
 your pick, then press it again. If you took someone's player, that team gets the
-best one left by ADP.
+best one left by ADP. **Start over** clears every pick for a fresh draft, and keeps
+your plan.
 
 Once you've made your last pick, the page **plays the season out**: your record,
 points a week and playoff finish, beside your real draft played the same way. Every

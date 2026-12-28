@@ -23,7 +23,6 @@ from shared import (
     PLAN,
     POSITION_COLORS,
     fit,
-    glossary,
     me,
     page_title,
     position_color,
@@ -310,6 +309,12 @@ def keep_picks(season: int, picks: list[str], steps: list[list[str]]) -> None:
 def undo(season: int) -> None:
     if steps := saved_steps(season):
         keep_picks(season, steps[-1], steps[:-1])
+
+
+def start_over(season: int) -> None:
+    """Clear every pick, for a fresh draft."""
+    set_picks(season, [])
+    st.session_state.pop("unknown", None)
 
 
 def put(season: int, number: int, label: str) -> None:
@@ -671,7 +676,7 @@ def fill_buttons(
     players: pd.DataFrame,
     span: tuple[int, int],
 ) -> None:
-    """Fill the other teams' picks up to your next one, and undo."""
+    """Fill the other teams' picks up to your next one, undo, and start over."""
     first, last = span
     which = f"pick {first}" if first == last else f"picks {first} to {last}"
     source = f"our {season} draft" if real else "the usual order (ADP)"
@@ -696,6 +701,16 @@ def fill_buttons(
             help="Takes back your last change, whether one pick or a whole fill-in. Works "
             f"for the last {UNDO_STEPS}, even after closing the page.",
         )
+        with st.popover(
+            "Start over", icon=":material/restart_alt:", disabled=not any(drafted)
+        ):
+            st.markdown(
+                f"Clear every {season} pick and go back to pick 1? Your plan stays, and "
+                "**Undo** brings the picks back."
+            )
+            st.button(
+                "Yes, start over", type="primary", on_click=start_over, args=(season,)
+            )
 
 
 def pick_table(
@@ -1125,7 +1140,7 @@ GUIDES = {
 
 **To practice**, press **Fill in picks**: the other teams draft as they really did that
 year, up to your turn. Make your pick, then press it again. At the end you see your team
-and how it would have done.
+and how it would have done. Press **Start over** for a fresh draft.
 """,
 }
 
@@ -1181,8 +1196,6 @@ with st.expander(
     icon=":material/help:",
 ):
     st.markdown(GUIDES[mode])
-    with st.popover("What the words mean"):
-        glossary()
 # --- Where the draft stands -------------------------------------------------
 mine = everyone.iloc[0:0]
 all_left = everyone
@@ -1235,9 +1248,6 @@ if live:
             st.button("Use this list", on_click=use_list, args=(season, everyone))
             if unknown := st.session_state.get("unknown"):
                 st.caption(f"Not found, so only counted: {', '.join(unknown)}")
-        with st.popover("Clear all"):
-            st.markdown(f"Remove every {season} pick you've marked?")
-            st.button("Yes, clear them", on_click=set_picks, args=(season, []))
     drafted = st.session_state[key]
     empty = [
         n for n in range(1, len(picks) * TEAMS + 1) if not "".join(drafted[n - 1 : n])

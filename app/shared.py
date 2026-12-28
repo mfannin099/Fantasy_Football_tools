@@ -76,10 +76,6 @@ def page_title(title: str, about: str) -> None:
         st.markdown(about)
 
 
-def glossary() -> None:
-    st.markdown("\n".join(f"- **{word}:** {text}" for word, text in GLOSSARY.items()))
-
-
 def fit(rows: int) -> int:
     """A table height that shows every row without scrolling."""
     return 35 * (rows + 1) + 3

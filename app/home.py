@@ -1,7 +1,7 @@
 """Home: what the app does, where to go, and what the words mean."""
 
 import streamlit as st
-from shared import LIVE, PLAN, glossary, me, page_title, save
+from shared import GLOSSARY, LIVE, PLAN, me, page_title, save
 
 page_title(
     "Fantasy football draft tool",
@@ -70,4 +70,4 @@ st.markdown(
 
 st.subheader("What the words mean")
 st.caption("You can also point at any column name in a table to see what it means.")
-glossary()
+st.markdown("\n".join(f"- **{word}:** {text}" for word, text in GLOSSARY.items()))
