@@ -6,19 +6,20 @@ address = "localhost"
 [client]
 toolbarMode = "minimal"
 
-# A quiet football field: dark turf, chalk text, one gold accent.
+# Draft night on TV: deep navy, raised panels, one gold accent.
+# The panels' own color is in app/shared.py.
 [theme]
 base = "dark"
-primaryColor = "#f0c75e"
-backgroundColor = "#0f1f17"
-secondaryBackgroundColor = "#182c21"
-textColor = "#f1efe6"
-borderColor = "#2f4a3b"
+primaryColor = "#ffc845"
+backgroundColor = "#0b1120"
+secondaryBackgroundColor = "#202b44"
+textColor = "#eef2fa"
+borderColor = "#2c3957"
 showWidgetBorder = true
-dataframeHeaderBackgroundColor = "#1d3528"
+dataframeHeaderBackgroundColor = "#202b44"
 headingFont = "Oswald:https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&display=swap, sans-serif"
 headingFontWeights = 600
-headingFontSizes = ["2.5rem", "1.7rem", "1.35rem", "1.15rem"]
+headingFontSizes = ["2.1rem", "1.35rem", "1.2rem", "1.05rem"]
 metricValueFontSize = "2.1rem"
 # Position colors, the same as POSITION_COLORS in app/shared.py: RB, WR, QB, TE.
 blueColor = "#3987e5"
@@ -27,5 +28,5 @@ violetColor = "#c14fc4"
 greenColor = "#1aa37a"
 
 [theme.sidebar]
-backgroundColor = "#0b1811"
-secondaryBackgroundColor = "#182c21"
+backgroundColor = "#080d19"
+secondaryBackgroundColor = "#182136"

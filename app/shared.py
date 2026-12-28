@@ -5,9 +5,11 @@ Each idea has one name everywhere, defined once here.
 """
 
 import json
+import re
 
 import pandas as pd
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from fftools import paths
 from fftools.draft import ME
@@ -15,11 +17,11 @@ from fftools.draft import ME
 # Chart colors, checked against the background for color-blind readers. The
 # theme in .streamlit/config.toml uses the same ones.
 COLORS = {
-    "you": "#f0c75e",
-    "rest": "#6f8579",
-    "surface": "#0f1f17",
-    "line": "#8fa598",
-    "expected": "#f1efe6",
+    "you": "#ffc845",
+    "rest": "#7385a8",
+    "surface": "#161f33",
+    "line": "#93a3c4",
+    "expected": "#eef2fa",
     "shade": "rgba(255,255,255,0.05)",
 }
 POSITION_COLORS = {"RB": "#3987e5", "WR": "#c98500", "QB": "#c14fc4", "TE": "#1aa37a"}
@@ -50,20 +52,55 @@ GLOSSARY = {
     "Bye": "The week a player's team doesn't play.",
 }
 
-STYLE = """
+PANEL = "#161f33"  # what sections sit on
+STYLE = f"""
 <style>
-/* Yard lines under each page's title, and scoreboard numbers. */
-.st-key-page_title {
-  padding-bottom: 0.9rem;
-  background: repeating-linear-gradient(90deg,
-    rgba(241,239,230,0.30) 0 2px, transparent 2px 5%) bottom left / 100% 9px no-repeat;
-  border-bottom: 2px solid rgba(241,239,230,0.30);
-}
+.stMainBlockContainer {{ padding: 3.5rem clamp(1rem, 3vw, 2.5rem) 4rem; max-width: 1500px; }}
+/* The title: a broadcast caption with a gold slash. */
+.st-key-page_title h1 {{
+  text-transform: uppercase; letter-spacing: 0.02em; padding: 0 0 0 1rem;
+  border-left: 8px solid {COLORS["you"]};
+}}
+/* Each section is a raised panel. */
+[class*="st-key-panel_"] {{
+  background: {PANEL}; border: 1px solid #2c3957; border-radius: 12px;
+  padding: 1.1rem 1.25rem 1.25rem;
+}}
+[class*="st-key-panel_"] h3 {{ padding: 0 0 0.5rem; }}
+/* Charts take their panel's color. */
+.stPlotlyChart .main-svg {{ background: transparent !important; }}
+.stPlotlyChart .bg {{ fill: transparent !important; }}
 /* Dark text on gold: Streamlit's white is hard to read. */
-[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] * {
-  color: #0f1f17; font-weight: 600;
-}
-[data-testid="stMetricValue"] { font-family: Oswald, sans-serif; }
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] * {{
+  color: #0b1120; font-weight: 600;
+}}
+[data-testid="stMetricValue"] {{ font-family: Oswald, sans-serif; }}
+/* The scoreboard strip. */
+.bug {{
+  display: flex; flex-wrap: wrap; border-radius: 12px; overflow: hidden;
+  border: 1px solid #2c3957; background: {PANEL};
+}}
+.bug div {{ flex: 1 1 130px; padding: 0.55rem 1rem; border-right: 1px solid #2c3957; }}
+.bug div:last-child {{ border-right: 0; }}
+.bug small {{ display: block; color: #a9b6d0; font-size: 0.8rem; }}
+.bug b {{ font: 600 1.3rem Oswald, sans-serif; }}
+.bug .hot {{ background: {COLORS["you"]}; color: #0b1120; }}
+.bug .hot small {{ color: #0b1120; }}
+/* Picks: a running list, and the whole board. */
+.feed {{ max-height: 520px; overflow-y: auto; }}
+.pick {{
+  border-left: 5px solid var(--c); background: #202b44; border-radius: 6px;
+  padding: 0.3rem 0.6rem; margin-bottom: 0.35rem; line-height: 1.3; font-size: 0.92rem;
+}}
+.pick small {{ display: block; color: #a9b6d0; font-size: 0.78rem; }}
+.pick.mine, .cell.mine {{ outline: 2px solid {COLORS["you"]}; outline-offset: -2px; }}
+.board {{ display: grid; gap: 4px; overflow-x: auto; font-size: 0.76rem; }}
+.board .head {{ color: #a9b6d0; text-align: center; overflow-wrap: anywhere; }}
+.cell {{
+  border-top: 4px solid var(--c); background: #202b44; border-radius: 5px;
+  padding: 0.25rem 0.35rem; min-height: 3.4rem; line-height: 1.25;
+}}
+.cell small {{ display: block; color: #a9b6d0; }}
 </style>
 """
 
@@ -74,6 +111,20 @@ def page_title(title: str, about: str) -> None:
     with st.container(key="page_title", gap="small"):
         st.title(title, anchor=False)
         st.markdown(about)
+
+
+def section(
+    title: str, about: str | None = None, key: str | None = None
+) -> DeltaGenerator:
+    """A panel for one part of a page. Use it with `with`.
+
+    Give a `key` if the title changes as you go, so the panel isn't redrawn.
+    """
+    panel = st.container(key="panel_" + (key or re.sub(r"\W+", "_", title.lower())))
+    panel.subheader(title, anchor=False)
+    if about:
+        panel.caption(about)
+    return panel
 
 
 def fit(rows: int) -> int:

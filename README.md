@@ -115,12 +115,13 @@ with short steps at the top:
   players you like, with each one's projected points and chance of still being
   there. Two picks in a row are planned together. The page also shows which position
   is hardest to wait on at each pick.
-- **Live draft:** who on your plan is still there, with a button to draft him,
+- **Live draft:** a scoreboard of who's up, every pick so far with a full board,
+  who on your plan is still there, with a button to draft him,
   then three players the numbers suggest at your pick, with why and any warning
   signs, and the spots you still need to fill, kicker and defense included. Once your
   starters are set it suggests bench depth and points out shared bye weeks. Type part
   of each player's name in the search box as the picks are made, choose players under
-  **Pick by pick**, paste the list of picks, or let the page follow the draft on
+  **Change a pick**, paste the list of picks, or let the page follow the draft on
   ESPN. Whether ESPN shares picks before a draft ends isn't tested yet, so try it
   in a mock draft first. At the end it sums up your team.
 

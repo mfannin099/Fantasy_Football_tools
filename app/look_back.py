@@ -13,7 +13,16 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import spearmanr
-from shared import COLORS, fit, gain_color, me, page_title, position_color, record
+from shared import (
+    COLORS,
+    fit,
+    gain_color,
+    me,
+    page_title,
+    position_color,
+    record,
+    section,
+)
 
 from fftools import paths
 
@@ -385,254 +394,249 @@ overview, one_season, whole_league, habits = st.tabs(
 
 with overview:
     # --- The owner at a glance ----------------------------------------------
-    st.subheader(f"{owner} at a glance", anchor=False)
-    cols = st.columns(5)
-    glance = [
-        (
-            "Results grade",
-            "result_score",
-            "{:.1f}",
+    with section(f"{owner} at a glance"):
+        cols = st.columns(5)
+        glance = [
             (
-                "Did the picks score more than picks at those spots usually do? The "
-                "average season's grade, from 1 to 10. 5.5 is an average team."
+                "Results grade",
+                "result_score",
+                "{:.1f}",
+                (
+                    "Did the picks score more than picks at those spots usually do? The "
+                    "average season's grade, from 1 to 10. 5.5 is an average team."
+                ),
             ),
-        ),
-        (
-            "Players drafted",
-            "lineup_vs_avg",
-            "{:+.0f}",
             (
-                "Points a season from the best lineup of the players drafted, against the "
-                "average team."
+                "Players drafted",
+                "lineup_vs_avg",
+                "{:+.0f}",
+                (
+                    "Points a season from the best lineup of the players drafted, against the "
+                    "average team."
+                ),
             ),
-        ),
-        (
-            "Points scored",
-            "points_for_vs_avg",
-            "{:+.0f}",
             (
-                "Points the team really scored in a regular season, against the average "
-                "team."
+                "Points scored",
+                "points_for_vs_avg",
+                "{:+.0f}",
+                (
+                    "Points the team really scored in a regular season, against the average "
+                    "team."
+                ),
             ),
-        ),
-    ]
-    for col, (label, measure, style, explain) in zip(cols, glance):
-        col.metric(
-            label,
-            style.format(yours[measure].mean()),
-            delta=place(averages, owner, measure),
-            delta_color="off",
-            delta_arrow="off",
-            help=explain,
+        ]
+        for col, (label, measure, style, explain) in zip(cols, glance):
+            col.metric(
+                label,
+                style.format(yours[measure].mean()),
+                delta=place(averages, owner, measure),
+                delta_color="off",
+                delta_arrow="off",
+                help=explain,
+                border=True,
+                height="stretch",
+            )
+        cols[3].metric(
+            "Playoffs",
+            f"{int(yours['made_playoffs'].sum())} of {len(yours)}",
+            help="Seasons that reached the playoffs.",
             border=True,
             height="stretch",
         )
-    cols[3].metric(
-        "Playoffs",
-        f"{int(yours['made_playoffs'].sum())} of {len(yours)}",
-        help="Seasons that reached the playoffs.",
-        border=True,
-        height="stretch",
-    )
-    cols[4].metric(
-        "Titles",
-        int((finished["final_place"] == 1).sum()),
-        help="Championships won, in finished seasons.",
-        border=True,
-        height="stretch",
-    )
-    st.caption(
-        "Players drafted and Points scored are against the average team, so +50 means "
-        "50 more points a season. If Players drafted ranks well above Points scored, "
-        "the difference came after the draft: waivers, trades, who started, and "
-        "injuries."
-    )
+        cols[4].metric(
+            "Titles",
+            int((finished["final_place"] == 1).sum()),
+            help="Championships won, in finished seasons.",
+            border=True,
+            height="stretch",
+        )
+        st.caption(
+            "Players drafted ranked well above Points scored? The difference came after "
+            "the draft: waivers, trades, injuries and who started."
+        )
 
     # --- Where the owner gains and loses ------------------------------------
-    st.subheader("Where drafts gain and lose ground", anchor=False)
-    if owner in averages.index:
-        st.markdown(stage_takeaway(averages, owner))
-        st.plotly_chart(stages_chart(averages, owner), width="stretch")
-        st.caption(
-            "Each dot is one owner's average season. Further right is better: those "
-            "picks returned more extra points than expected. Only owners with "
-            f"{MIN_SEASONS} or more seasons. A few seasons each, so read these as hints."
-        )
-        with st.expander("See the numbers"):
-            st.dataframe(
-                averages[list(STAGES)]
-                .sort_values(EARLY, ascending=False)
-                .reset_index()
-                .style.map(gain_color, subset=list(STAGES)),
-                hide_index=True,
-                height=fit(len(averages)),
-                column_config={
-                    "owner": "Owner",
-                    **{stage: SEASON_COLUMNS[stage] for stage in STAGES},
-                },
+    with section("Where drafts gain and lose ground"):
+        if owner in averages.index:
+            st.markdown(stage_takeaway(averages, owner))
+            st.plotly_chart(stages_chart(averages, owner), width="stretch")
+            st.caption(
+                "Each dot is an owner's average season. Further right is better. "
+                f"Owners with {MIN_SEASONS} or more seasons, so treat it as a hint."
             )
-    else:
-        st.info(f"{owner} has only one season, too few to compare.")
+            with st.expander("See the numbers"):
+                st.dataframe(
+                    averages[list(STAGES)]
+                    .sort_values(EARLY, ascending=False)
+                    .reset_index()
+                    .style.map(gain_color, subset=list(STAGES)),
+                    hide_index=True,
+                    height=fit(len(averages)),
+                    column_config={
+                        "owner": "Owner",
+                        **{stage: SEASON_COLUMNS[stage] for stage in STAGES},
+                    },
+                )
+        else:
+            st.info(f"{owner} has only one season, too few to compare.")
 
     # --- The owner's drafts -------------------------------------------------
-    st.subheader(f"Every draft by {owner}", anchor=False)
-    st.markdown("Point at a column's name to see what it means.")
-    table = season_table(yours, {"Season": yours["season"]}, lineups=True)
-    st.dataframe(
-        table.style.map(gain_color, subset=list(STAGES)),
-        hide_index=True,
-        height=fit(len(table)),
-        column_config=SEASON_COLUMNS,
-        placeholder="–",
-    )
+    with section(f"Every draft by {owner}"):
+        st.caption("Point at a column's name to see what it means.")
+        table = season_table(yours, {"Season": yours["season"]}, lineups=True)
+        st.dataframe(
+            table.style.map(gain_color, subset=list(STAGES)),
+            hide_index=True,
+            height=fit(len(table)),
+            column_config=SEASON_COLUMNS,
+            placeholder="–",
+        )
 
 with one_season:
     # --- One season, pick by pick -------------------------------------------
-    st.subheader(f"{owner}'s {season} draft, pick by pick", anchor=False)
-    picks = files["picks"]
-    mine = picks[(picks["season"] == season) & (picks["owner"] == owner)]
-    if mine.empty:
-        st.info(f"{owner} didn't draft in {season}. Choose another season on the left.")
-    else:
-        if not teams.loc[teams["season"] == season, "season_over"].all():
-            st.caption(f"{season} isn't over: points and grades can still change.")
-        early = mine["stage"] == EARLY
-        league_share = picks.loc[picks["season"] == season, "beat_pick"].mean()
-        st.markdown(
-            f"**{mine['beat_pick'].sum()} of {len(mine)} picks beat what was "
-            f"expected**, and {(mine['beat_pick'] & early).sum()} of {early.sum()} in "
-            f"rounds 1-3. Across the league that season, {league_share:.0%} did."
-        )
-        st.markdown(pick_example(mine))
-        st.plotly_chart(picks_chart(mine), width="stretch")
-        st.caption(
-            "A bar above its white line is a pick that paid off. No bar means he "
-            "scored no more than a free pickup."
-        )
-        pick_columns = pd.DataFrame(
-            {
-                "Round": mine["round"],
-                "Pick": mine["overall_pick"],
-                "Player": mine["player"],
-                "Pos": mine["position"],
-                "Points scored": mine["actual_points"],
-                "Extra points": mine["value"],
-                "Expected": mine["pick_value"],
-                "Beat expected by": mine["result_gain"],
-                "Reach": mine["adp_rank"] - mine["overall_pick"],
-                "Best in the round": mine["round_best"],
-                "Hindsight pick": mine["optimal_pick"],
-            }
-        )
-        st.dataframe(
-            pick_columns.style.map(gain_color, subset=["Beat expected by"]).map(
-                position_color, subset=["Pos"]
-            ),
-            hide_index=True,
-            height=fit(len(mine)),
-            placeholder="–",
-            column_config={
-                "Round": st.column_config.NumberColumn(width=50),
-                "Pick": number("%d", "Overall pick, counting from the first."),
-                "Pos": st.column_config.TextColumn(width=45, help="Position."),
-                "Points scored": number(
-                    "%.0f", "Fantasy points he scored that season."
+    with section(f"{owner}'s {season} draft, pick by pick"):
+        picks = files["picks"]
+        mine = picks[(picks["season"] == season) & (picks["owner"] == owner)]
+        if mine.empty:
+            st.info(
+                f"{owner} didn't draft in {season}. Choose another season on the left."
+            )
+        else:
+            if not teams.loc[teams["season"] == season, "season_over"].all():
+                st.caption(f"{season} isn't over: points and grades can still change.")
+            early = mine["stage"] == EARLY
+            league_share = picks.loc[picks["season"] == season, "beat_pick"].mean()
+            st.markdown(
+                f"**{mine['beat_pick'].sum()} of {len(mine)} picks beat what was "
+                f"expected**, and {(mine['beat_pick'] & early).sum()} of {early.sum()} in "
+                f"rounds 1-3. Across the league that season, {league_share:.0%} did."
+            )
+            st.markdown(pick_example(mine))
+            st.plotly_chart(picks_chart(mine), width="stretch")
+            st.caption(
+                "A bar above its white line paid off. No bar: no better than a free pickup."
+            )
+    if not mine.empty:
+        with section("Every pick in this draft"):
+            pick_columns = pd.DataFrame(
+                {
+                    "Round": mine["round"],
+                    "Pick": mine["overall_pick"],
+                    "Player": mine["player"],
+                    "Pos": mine["position"],
+                    "Points scored": mine["actual_points"],
+                    "Extra points": mine["value"],
+                    "Expected": mine["pick_value"],
+                    "Beat expected by": mine["result_gain"],
+                    "Reach": mine["adp_rank"] - mine["overall_pick"],
+                    "Best in the round": mine["round_best"],
+                    "Hindsight pick": mine["optimal_pick"],
+                }
+            )
+            st.dataframe(
+                pick_columns.style.map(gain_color, subset=["Beat expected by"]).map(
+                    position_color, subset=["Pos"]
                 ),
-                "Extra points": number(
-                    "%.0f",
-                    "Points above a free pickup at his position: the best player "
-                    "nobody in the league was starting. 0 at worst.",
-                ),
-                "Expected": number(
-                    "%.0f",
-                    "The extra points a pick at this spot has usually returned since "
-                    "2018.",
-                ),
-                "Beat expected by": number(
-                    "%+.0f",
-                    "Extra points minus Expected. Above 0 means the pick paid off.",
-                ),
-                "Reach": number(
-                    "%+d",
-                    "Picks before his usual spot (ADP). +10 took him 10 picks early, "
-                    "-10 got him 10 picks late, a bargain. Blank if he had no ADP.",
-                ),
-                "Best in the round": text(
-                    "The player with the most extra points of the 12 taken that round."
-                ),
-                "Hindsight pick": text(
-                    "Who should have gone here if the whole league drafted again "
-                    "knowing how the season went."
-                ),
-            },
-        )
+                hide_index=True,
+                height=fit(len(mine)),
+                placeholder="–",
+                column_config={
+                    "Round": st.column_config.NumberColumn(width=50),
+                    "Pick": number("%d", "Overall pick, counting from the first."),
+                    "Pos": st.column_config.TextColumn(width=45, help="Position."),
+                    "Points scored": number(
+                        "%.0f", "Fantasy points he scored that season."
+                    ),
+                    "Extra points": number(
+                        "%.0f",
+                        "Points above a free pickup at his position: the best player "
+                        "nobody in the league was starting. 0 at worst.",
+                    ),
+                    "Expected": number(
+                        "%.0f",
+                        "The extra points a pick at this spot has usually returned since "
+                        "2018.",
+                    ),
+                    "Beat expected by": number(
+                        "%+.0f",
+                        "Extra points minus Expected. Above 0 means the pick paid off.",
+                    ),
+                    "Reach": number(
+                        "%+d",
+                        "Picks before his usual spot (ADP). +10 took him 10 picks early, "
+                        "-10 got him 10 picks late, a bargain. Blank if he had no ADP.",
+                    ),
+                    "Best in the round": text(
+                        "The player with the most extra points of the 12 taken that round."
+                    ),
+                    "Hindsight pick": text(
+                        "Who should have gone here if the whole league drafted again "
+                        "knowing how the season went."
+                    ),
+                },
+            )
+
 
 with whole_league:
     # --- The league that season ---------------------------------------------
-    st.subheader(f"The league in {season}", anchor=False)
-    st.markdown("Everyone's draft that season, best finish first.")
-    league = teams[teams["season"] == season].sort_values(
-        ["final_place", "regular_season_place"]
-    )
-    league_table = season_table(league, {"Owner": league["owner"]}, lineups=False)
-    st.dataframe(
-        league_table.style.apply(
-            lambda row: (
-                [
-                    f"background-color: {COLORS['you']}22"
-                    if row["Owner"] == owner
-                    else ""
-                ]
-                * len(row)
-            ),
-            axis=1,
-        ).map(gain_color, subset=list(STAGES)),
-        hide_index=True,
-        height=fit(len(league)),
-        column_config=SEASON_COLUMNS,
-        placeholder="–",
-    )
-
-    # --- Where seasons are won ----------------------------------------------
-    st.subheader("Where seasons are won: rounds 1-3", anchor=False)
-    st.markdown(
-        "Teams whose first three picks beat expectations went on to score more. "
-        "Nothing chosen on draft night, like slot or strategy, lines up this clearly."
-    )
-    rho = spearmanr(teams[EARLY], teams["per_week_vs_avg"], nan_policy="omit")[0]
-    st.plotly_chart(early_value_chart(teams, owner), width="stretch")
-    st.caption(
-        "Each dot is one team's season, from every year. Top right is a strong start "
-        f"and a high-scoring team (rank correlation {rho:+.2f}, where 0 is no link and "
-        "1 a perfect one). Part of that is built in, since those players' points are "
-        "the team's points, so it shows where seasons are decided, not how to pick."
-    )
-    with st.expander("See the numbers"):
+    with section(f"The league in {season}"):
+        st.caption("Best finish first.")
+        league = teams[teams["season"] == season].sort_values(
+            ["final_place", "regular_season_place"]
+        )
+        league_table = season_table(league, {"Owner": league["owner"]}, lineups=False)
         st.dataframe(
-            teams[
-                ["season", "owner", EARLY, "per_week_vs_avg", "made_playoffs"]
-            ].style.map(gain_color, subset=[EARLY, "per_week_vs_avg"]),
-            hide_index=True,
-            column_config={
-                "season": SEASON_COLUMNS["Season"],
-                "owner": "Owner",
-                EARLY: SEASON_COLUMNS[EARLY],
-                "per_week_vs_avg": st.column_config.NumberColumn(
-                    "Points a week vs average",
-                    format="%+.1f",
-                    help="Points a week, against that season's average team.",
+            league_table.style.apply(
+                lambda row: (
+                    [
+                        f"background-color: {COLORS['you']}22"
+                        if row["Owner"] == owner
+                        else ""
+                    ]
+                    * len(row)
                 ),
-                "made_playoffs": "Playoffs",
-            },
+                axis=1,
+            ).map(gain_color, subset=list(STAGES)),
+            hide_index=True,
+            height=fit(len(league)),
+            column_config=SEASON_COLUMNS,
+            placeholder="–",
         )
 
-with habits:
-    # --- Owner habits -------------------------------------------------------
-    st.subheader("How each owner drafts", anchor=False)
-    st.markdown(
-        "Use this to guess what the teams around you will do. Owners with two or more "
-        "seasons."
-    )
+    # --- Where seasons are won ----------------------------------------------
+    with section("Where seasons are won: rounds 1-3"):
+        st.markdown(
+            "Teams whose first three picks beat expectations went on to score more."
+        )
+        rho = spearmanr(teams[EARLY], teams["per_week_vs_avg"], nan_policy="omit")[0]
+        st.plotly_chart(early_value_chart(teams, owner), width="stretch")
+        st.caption(
+            "Each dot is one team's season. Top right: a strong start and a high-scoring "
+            f"team. Rank correlation {rho:+.2f}, partly built in, since those players' "
+            "points are the team's points."
+        )
+        with st.expander("See the numbers"):
+            st.dataframe(
+                teams[
+                    ["season", "owner", EARLY, "per_week_vs_avg", "made_playoffs"]
+                ].style.map(gain_color, subset=[EARLY, "per_week_vs_avg"]),
+                hide_index=True,
+                column_config={
+                    "season": SEASON_COLUMNS["Season"],
+                    "owner": "Owner",
+                    EARLY: SEASON_COLUMNS[EARLY],
+                    "per_week_vs_avg": st.column_config.NumberColumn(
+                        "Points a week vs average",
+                        format="%+.1f",
+                        help="Points a week, against that season's average team.",
+                    ),
+                    "made_playoffs": "Playoffs",
+                },
+            )
+
+# --- Owner habits -----------------------------------------------------------
+with habits, section("How each owner drafts"):
+    st.caption("Use it to guess what the teams around you will do.")
     st.dataframe(
         files["profiles"][
             ["owner", "usual_start", "first_qb_round", "first_te_round"]

@@ -1,7 +1,7 @@
 """Home: what the app does, where to go, and what the words mean."""
 
 import streamlit as st
-from shared import GLOSSARY, LIVE, PLAN, me, page_title, save
+from shared import GLOSSARY, LIVE, PLAN, me, page_title, save, section
 
 page_title(
     "Fantasy football draft tool",
@@ -55,19 +55,18 @@ card(
     LIVE,
 )
 
-st.subheader("The idea in 30 seconds")
-st.markdown(
-    """
-1. **Every pick has a price.** Early picks should return a lot, late picks a little.
-   A good pick returns more than its spot usually does.
-2. **Good players run out faster at some positions than others.** At each pick, take
-   the position that will be much worse by your next turn, and wait on the rest.
-3. **It's a guide, not a crystal ball.** On our 2022-2025 drafts, always following it
-   did about as well as taking the next player by ADP. Use it to see your choices
-   clearly, then trust your own read.
+with section("The idea in 30 seconds"):
+    st.markdown(
+        """
+1. **Every pick has a price.** A good pick returns more than its spot usually does.
+2. **Some positions run out faster.** Take the one that will be much worse by your next
+   turn, and wait on the rest.
+3. **It's a guide.** On our 2022-2025 drafts, always following it did about as well as
+   taking the next player by ADP.
 """
-)
+    )
 
-st.subheader("What the words mean")
-st.caption("You can also point at any column name in a table to see what it means.")
-st.markdown("\n".join(f"- **{word}:** {text}" for word, text in GLOSSARY.items()))
+with section(
+    "What the words mean", "Pointing at a column's name in any table explains it too."
+):
+    st.markdown("\n".join(f"- **{word}:** {text}" for word, text in GLOSSARY.items()))
