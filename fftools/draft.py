@@ -25,6 +25,36 @@ def snake_picks(slot: int) -> list[int]:
     ]
 
 
+def fill_picks(
+    picks: list[str], real: dict[int, str], players: pd.DataFrame, until: int
+) -> list[str]:
+    """Fill the empty picks before pick `until` with who went there in a real draft.
+
+    `picks` has a label for each pick from pick 1, "" where nobody is marked yet, and
+    `real` a label by pick number. If that player is gone, because you took him, the
+    pick goes to the best one left by ADP. With no real draft, every pick does.
+    """
+    picks = [*picks, *[""] * (until - 1 - len(picks))]
+    gone = set(picks)
+    # Who the picks being filled will take, so a pick that needs somebody else
+    # doesn't take him first.
+    spoken_for = {real.get(n) for n, label in enumerate(picks, start=1) if not label}
+    by_adp = players.sort_values("adp_rank")["label"].tolist()
+    for index in range(until - 1):
+        if picks[index]:
+            continue
+        label = real.get(index + 1)
+        if label is None or label in gone:
+            free = [other for other in by_adp if other not in gone]
+            label = next(
+                (other for other in free if other not in spoken_for),
+                free[0] if free else "",
+            )
+        picks[index] = label
+        gone.add(label)
+    return picks
+
+
 def pick_to_wait_for(picks: list[int], now: int) -> int | None:
     """Your next pick after `now` that's worth waiting for, if there is one.
 

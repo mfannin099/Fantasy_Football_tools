@@ -9,12 +9,12 @@ import requests
 from dotenv import load_dotenv
 
 from fftools.adp_projections import name_key
-from fftools.draft import snake_picks
 
 ESPN_URL = (
     "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/{year}"
     "/segments/0/leagues/{league_id}"
 )
+NOT_LISTED = "Kicker, defense or not listed"
 NOT_PICKED = {None, 0, -1}  # defenses have ids below -16000, so not just "negative"
 
 
@@ -67,20 +67,15 @@ def espn_picks(year: int, league_id: str = "") -> list[tuple[int, int]]:
     ]
 
 
-def marks_from_espn(
-    picks: list[tuple[int, int]], players: pd.DataFrame, slot: int
-) -> dict:
-    """The page's marks for these picks. Your team is the one that picked at `slot`."""
-    labels = players.dropna(subset=["player_id"])
-    labels = dict(zip(labels["player_id"].astype(int), labels["label"]))
-    you = picks[slot - 1][0] if len(picks) >= slot else None
-    return _marks([(labels.get(player), team == you) for team, player in picks])
+def picks_from_espn(picks: list[tuple[int, int]], players: pd.DataFrame) -> list[str]:
+    """The page's label for each of ESPN's picks."""
+    listed = players.dropna(subset=["player_id"])
+    labels = dict(zip(listed["player_id"].astype(int), listed["label"]))
+    return [labels.get(player, NOT_LISTED) for _, player in picks]
 
 
-def marks_from_list(
-    text: str, players: pd.DataFrame, slot: int
-) -> tuple[dict, list[str]]:
-    """The page's marks for a pasted list, one pick per line from pick 1.
+def picks_from_list(text: str, players: pd.DataFrame) -> tuple[list[str], list[str]]:
+    """The page's label for each line of a pasted list, one pick per line from pick 1.
 
     A line can hold more than the name, such as his team. Also returns the lines
     that match nobody on the board: kickers, defenses and typos.
@@ -88,29 +83,25 @@ def marks_from_list(
     keys = [
         (name_key(name), label) for name, label in players[["player", "label"]].values
     ]
-    yours = set(snake_picks(slot))
-    picks, unknown, used = [], [], set()
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    for number, line in enumerate(lines, start=1):
+    picks, unknown = [], []
+    for line in filter(None, map(str.strip, text.splitlines())):
         letters = re.sub(r"[^a-z]", "", line.lower())
         found = [
             (len(key), label)
             for key, label in keys
-            if label not in used and (key in letters or key == name_key(line))
+            if label not in picks and (key in letters or key == name_key(line))
         ]
-        label = max(found)[1] if found else None
-        if label:
-            used.add(label)
-        else:
+        if not found:
             unknown.append(line)
-        picks.append((label, number in yours))
-    return _marks(picks), unknown
+        picks.append(max(found)[1] if found else NOT_LISTED)
+    return picks, unknown
 
 
-def _marks(picks: list[tuple[str | None, bool]]) -> dict:
-    """Sort (label, is it yours) pairs into the page's three kinds of mark."""
+def picks_from_league(drafts: pd.DataFrame, players: pd.DataFrame) -> dict[int, str]:
+    """The page's label for each pick of one season of step 1's league drafts."""
+    listed = players.dropna(subset=["player_id"])
+    labels = dict(zip(listed["player_id"].astype(int), listed["label"]))
     return {
-        "mine": [label for label, yours in picks if label and yours],
-        "taken": [label for label, yours in picks if label and not yours],
-        "other": sum(label is None for label, _ in picks),
+        row.overall_pick: labels.get(row.player_id, f"{row.player} ({row.position})")
+        for row in drafts.itertuples()
     }

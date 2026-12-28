@@ -311,9 +311,10 @@ season's ADP, it's that season's top 36.
 Written by the app's Draft board page, not by a step, so a refresh mid-draft
 doesn't lose anything: your draft slot, whether you're in Live draft, the season
 you chose (`season`, blank for the newest), and each
-season's players on your team (`mine`), players taken by others (`taken`) and
-count of kickers, defenses and players not listed (`other`). `follow` is whether the page follows ESPN's
-picks, and `league` the ESPN league it reads (blank = ours). **Clear all** on the page empties a season's marks.
+season's picks: a list of who went at each pick, from pick 1, blank where nobody
+is marked yet. Yours are the ones that fall to your slot. `follow` is whether the
+page follows ESPN's picks, and `league` the ESPN league it reads (blank = ours).
+**Clear all** on the page empties a season's picks.
 
 ### `output/7_draft_board.csv`
 

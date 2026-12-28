@@ -4,8 +4,8 @@ Plan mode shows who is likely to be there at each of your picks. Live mode names
 three players to take, from the players really left and the spots you still need.
 Both ask one question: which position do you lose the most on by waiting?
 
-Reads step 7's board. Your slot and the marked players are saved to data/, so a
-refresh or a visit to another page doesn't lose them.
+Reads step 7's board and step 1's league drafts. Your slot and the picks are saved
+to data/, so a refresh or a visit to another page doesn't lose them.
 """
 
 import json
@@ -24,6 +24,7 @@ from fftools.draft import (
     SMALL_COST,
     best_left,
     chance_left,
+    fill_picks,
     filled,
     lineup_spots,
     pick_to_wait_for,
@@ -33,10 +34,12 @@ from fftools.draft import (
 )
 from fftools.lineup import TEAMS
 from fftools.live_draft import (
+    NOT_LISTED,
     espn_picks,
     find_players,
-    marks_from_espn,
-    marks_from_list,
+    picks_from_espn,
+    picks_from_league,
+    picks_from_list,
 )
 
 FIRST_LEAGUE_SEASON = 2022
@@ -86,8 +89,14 @@ def load(stamp: float) -> pd.DataFrame:
     return board
 
 
+@st.cache_data
+def league_drafts(stamp: float) -> pd.DataFrame:
+    """Every pick of our real drafts, from step 1. `stamp` reloads a new file."""
+    return pd.read_csv(paths.LEAGUE_DRAFTS_CSV)
+
+
 def saved() -> dict:
-    """The page's settings, and players taken by season."""
+    """The page's settings, and each season's picks."""
     if not paths.TAKEN_JSON.exists():
         return {}
     return json.loads(paths.TAKEN_JSON.read_text())
@@ -112,60 +121,60 @@ def save_espn() -> None:
     save(follow=st.session_state["follow"], league=st.session_state["league"])
 
 
-def save_marks(season: int) -> None:
-    """Keep this season's marks on disk."""
-    names = ["mine", "taken", "other"]
-    save(**{str(season): {n: st.session_state[f"{n}_{season}"] for n in names}})
-
-
-def tick(season: int, table_key: str, labels: list[str]) -> None:
-    """Move the rows just ticked in the list to your team or the taken players."""
-    for row, edit in st.session_state[table_key]["edited_rows"].items():
-        name = "mine" if edit.get("Mine") else "taken"
-        if any(edit.values()):
-            key = f"{name}_{season}"
-            st.session_state[key] = [*st.session_state[key], labels[int(row)]]
-    save_marks(season)
-
-
-def mark(season: int, name: str, label: str) -> None:
-    """Add a player to your team or the taken players, and say so."""
-    key = f"{name}_{season}"
-    st.session_state[key] = [*st.session_state[key], label]
+def set_picks(season: int, picks: list[str]) -> None:
+    """Save who went at each pick, and keep the old picks for Undo."""
+    while picks and not picks[-1]:
+        picks = picks[:-1]
+    key = f"picks_{season}"
+    st.session_state.setdefault(f"undo_{season}", []).append(st.session_state[key])
+    st.session_state[key] = picks
     st.session_state["search"] = ""
-    save_marks(season)
-    st.toast(f"{label} {'is on your team' if name == 'mine' else 'is taken'}.")
+    save(**{str(season): picks})
 
 
-def search_pick(season: int, name: str, left: pd.DataFrame) -> None:
-    """Mark the player searched for, if only one fits."""
+def undo(season: int) -> None:
+    old = st.session_state[f"undo_{season}"].pop()
+    st.session_state[f"picks_{season}"] = old
+    save(**{str(season): old})
+
+
+def put(season: int, number: int, label: str) -> None:
+    """Put a player at a pick. If he's already at another, the two picks swap."""
+    picks = list(st.session_state[f"picks_{season}"])
+    picks += [""] * (number - len(picks))
+    if label and label != NOT_LISTED and label in picks:
+        picks[picks.index(label)] = picks[number - 1]
+    picks[number - 1] = label
+    set_picks(season, picks)
+
+
+def edit_round(season: int, table_key: str, numbers: list[int]) -> None:
+    """Take over the players just chosen in the pick-by-pick table."""
+    for row, edit in st.session_state[table_key]["edited_rows"].items():
+        if "Player" in edit:
+            put(season, numbers[int(row)], edit["Player"] or "")
+
+
+def tick(season: int, number: int, table_key: str, labels: list[str]) -> None:
+    """Put the player just ticked in the list at the pick that's up."""
+    for row, edit in st.session_state[table_key]["edited_rows"].items():
+        if edit.get("Drafted"):
+            put(season, number, labels[int(row)])
+
+
+def search_pick(season: int, number: int, left: pd.DataFrame) -> None:
+    """Put the player searched for at the pick that's up, if only one fits."""
     found = find_players(st.session_state["search"], left)
     if len(found) == 1:
-        mark(season, name, found["label"].iloc[0])
+        label = found["label"].iloc[0]
+        put(season, number, label)
+        st.toast(f"Pick {number}: {label}")
 
 
-def count_unlisted(season: int) -> None:
-    """Move on a pick for a player this page doesn't list."""
-    st.session_state[f"other_{season}"] += 1
-    st.session_state["search"] = ""
-    save_marks(season)
-
-
-def set_marks(season: int, marks: dict) -> None:
-    """Replace all of a season's marks."""
-    for name, value in marks.items():
-        st.session_state[f"{name}_{season}"] = value
-    save_marks(season)
-
-
-def clear(season: int) -> None:
-    set_marks(season, {"mine": [], "taken": [], "other": 0})
-
-
-def use_list(season: int, players: pd.DataFrame, slot: int) -> None:
-    """Replace the marks with the pasted list."""
-    marks, unknown = marks_from_list(st.session_state["pasted"], players, slot)
-    set_marks(season, marks)
+def use_list(season: int, players: pd.DataFrame) -> None:
+    """Replace the picks with the pasted list."""
+    picks, unknown = picks_from_list(st.session_state["pasted"], players)
+    set_picks(season, picks)
     st.session_state["unknown"] = unknown
 
 
@@ -281,7 +290,7 @@ def why(player: pd.Series, mine: pd.DataFrame, later: int) -> str:
 
 
 def suggestion_cards(
-    picks: pd.DataFrame, mine: pd.DataFrame, season: int, later: int, up: bool
+    picks: pd.DataFrame, mine: pd.DataFrame, season: int, now: int, later: int, up: bool
 ) -> None:
     """The players to take, best first, with a button once it's your turn."""
     for place, (col, (_, player)) in enumerate(zip(st.columns(3), picks.iterrows())):
@@ -304,8 +313,8 @@ def suggestion_cards(
                     "Draft him",
                     key=f"draft_{player['label']}",
                     type="primary" if place == 0 else "secondary",
-                    on_click=mark,
-                    args=(season, "mine", player["label"]),
+                    on_click=put,
+                    args=(season, now, player["label"]),
                     width="stretch",
                 )
 
@@ -313,8 +322,7 @@ def suggestion_cards(
 def pick_search(
     players: pd.DataFrame, left: pd.DataFrame, season: int, current: int, yours: bool
 ) -> None:
-    """A search box that marks this pick, as yours or taken by whose turn it is."""
-    name = "mine" if yours else "taken"
+    """A search box that puts a player at the pick that's up."""
     box, unlisted = st.columns([2, 1], vertical_alignment="bottom")
     typed = box.text_input(
         "Who did you take?" if yours else f"Who went at pick {current}?",
@@ -322,12 +330,12 @@ def pick_search(
         placeholder="Type part of his name and press Enter",
         icon=":material/search:",
         on_change=search_pick,
-        args=(season, name, left),
+        args=(season, current, left),
     )
     unlisted.button(
-        "Kicker, defense or not listed",
-        on_click=count_unlisted,
-        args=(season,),
+        NOT_LISTED,
+        on_click=put,
+        args=(season, current, NOT_LISTED),
         help="Press when this pick was someone the search doesn't find. It only moves "
         "the draft on a pick.",
         width="stretch",
@@ -339,7 +347,7 @@ def pick_search(
         if found.empty:
             gone = find_players(typed, players)["player"]
             st.markdown(
-                f"Already marked: {', '.join(gone)}."
+                f"Already drafted: {', '.join(gone)}."
                 if len(gone)
                 else "Nobody by that name. Check the spelling, or if he's a kicker, a "
                 "defense or not listed, press the button on the right."
@@ -351,9 +359,110 @@ def pick_search(
                 st.button(
                     label,
                     key=f"found_{label}",
-                    on_click=mark,
-                    args=(season, name, label),
+                    on_click=put,
+                    args=(season, current, label),
                 )
+
+
+def pick_name(number: int) -> str:
+    """Round and place in it: pick 14 of a 12-team draft is 2.02."""
+    return f"{(number - 1) // TEAMS + 1}.{(number - 1) % TEAMS + 1:02d}"
+
+
+def fill_buttons(
+    season: int,
+    drafted: list[str],
+    real: dict[int, str],
+    players: pd.DataFrame,
+    span: tuple[int, int],
+) -> None:
+    """Fill the other teams' picks up to your next one, and undo."""
+    first, last = span
+    which = f"pick {first}" if first == last else f"picks {first} to {last}"
+    source = f"our {season} draft" if real else "the usual order (ADP)"
+    with st.container(horizontal=True):
+        if first <= last:
+            st.button(
+                f"Fill in {which} from {source}",
+                icon=":material/fast_forward:",
+                type="primary",
+                on_click=lambda: set_picks(
+                    season, fill_picks(drafted, real, players, last + 1)
+                ),
+                help="Marks everyone up to your next pick. If you already have the "
+                "player a team really took, it gets the best one left by ADP.",
+            )
+        st.button(
+            "Undo",
+            icon=":material/undo:",
+            on_click=undo,
+            args=(season,),
+            disabled=not st.session_state.get(f"undo_{season}"),
+            help="Takes back your last change, whether one pick or a whole fill-in.",
+        )
+
+
+def pick_table(
+    season: int,
+    drafted: list[str],
+    left: pd.DataFrame,
+    yours: list[int],
+    current: int,
+    owners: dict[int, str],
+) -> None:
+    """Who went at each pick of a round. Choose a player in it to set or change one."""
+    st.subheader("The draft, pick by pick")
+    rounds = len(yours)
+    now = min((current - 1) // TEAMS + 1, rounds)
+    # A new key each round, so it moves on with the draft.
+    chosen = st.pills(
+        "Round",
+        range(1, rounds + 1),
+        default=now,
+        key=f"round_{season}_{now}",
+        required=True,
+    )
+    numbers = list(range((chosen - 1) * TEAMS + 1, chosen * TEAMS + 1))
+    here = [drafted[n - 1] if n <= len(drafted) else "" for n in numbers]
+    # Draft slot of each pick: the order turns around every round.
+    slots = range(1, TEAMS + 1) if chosen % 2 else range(TEAMS, 0, -1)
+    table = pd.DataFrame(
+        {
+            "Pick": [pick_name(n) for n in numbers],
+            "Overall": numbers,
+            "Team": [
+                "You" if n in yours else owners.get(s, f"Slot {s}")
+                for n, s in zip(numbers, slots)
+            ],
+            "Player": [label or None for label in here],
+        }
+    )
+    key = f"picks_{season}_{chosen}_{hash(tuple(drafted))}"
+    st.data_editor(
+        table,
+        hide_index=True,
+        height=35 * (TEAMS + 1) + 3,
+        key=key,
+        disabled=["Pick", "Overall", "Team"],
+        column_config={
+            "Pick": st.column_config.TextColumn(width=50),
+            "Overall": st.column_config.NumberColumn(width=60),
+            "Player": st.column_config.SelectboxColumn(
+                "Player (double-click to choose)",
+                options=list(
+                    dict.fromkeys([*filter(None, here), *left["label"], NOT_LISTED])
+                ),
+                width=300,
+            ),
+        },
+        on_change=edit_round,
+        args=(season, key, numbers),
+    )
+    st.caption(
+        "Double-click a player's cell and type a name to set or change that pick. "
+        "Clear the cell to empty it. Choosing someone already drafted this round "
+        "swaps the two picks."
+    )
 
 
 def choose_positions(done: list[str]) -> list[str]:
@@ -553,9 +662,9 @@ ones that won't.
 **On draft day**, choose *{LIVE}* on the left, then:
 1. Set your draft slot.
 2. After each pick, type part of the player's name in the search box at the top and
-   press Enter. If several fit, press the right one. He goes to your team if it was
-   your pick, and to the taken players if not. Or turn on **Follow ESPN's picks** to have picks marked for you, if ESPN
-   shares them live.
+   press Enter. If several fit, press the right one. The page knows whose pick is
+   up from your slot. Or turn on **Follow ESPN's picks** to have picks marked for
+   you, if ESPN shares them live.
 3. When someone takes a kicker, a defense or a player the search doesn't find, press
    **Kicker, defense or not listed**. That keeps the pick number right.
 4. When it's your turn, choose one of the three players named at the top. The
@@ -564,41 +673,38 @@ ones that won't.
    the extra points the best tenth of players like him reached.
 5. Use your last two picks on a kicker and a defense.
 
-Marked the wrong player? Remove him under **Fix a pick** on the left.
+Marked the wrong player? Press **Undo**, or change him in **The draft, pick by
+pick**.
+
+**To practice**, choose *{LIVE}*, a season and your slot. Press **Fill in picks** to
+have the other teams draft as they really did in our league that year, up to your
+turn. Make your pick, then press it again.
 
 **How far to trust it.** It's a guide. On our 2022-2025 drafts, always taking the
 position that cost most to wait on did about as well as taking the next player by
-ADP. Practice in *{LIVE}* with an old season first, then use **Clear all**.
+ADP.
 """
     )
 # --- Where the draft stands -------------------------------------------------
 mine = players.iloc[0:0]
-left, current = players, 1
+left, current, coming = players, 1, picks
 if live:
-    keys = {name: f"{name}_{season}" for name in ("mine", "taken", "other")}
-    if any(key not in st.session_state for key in keys.values()):
-        marks = saved().get(str(season), {})
-        known = set(players["label"])
-        for name in ("mine", "taken"):
-            st.session_state[keys[name]] = [
-                p for p in marks.get(name, []) if p in known
-            ]
-        st.session_state[keys["other"]] = marks.get("other", 0)
-    labels = players["label"]
+    key = f"picks_{season}"
+    if key not in st.session_state:
+        marks = saved().get(str(season), [])
+        # Before picks were kept in order they were a dict, which can't be placed.
+        st.session_state[key] = marks if isinstance(marks, list) else []
     for name, default in [("follow", False), ("league", "")]:
         if name not in st.session_state:
             st.session_state[name] = saved().get(name, default)
     if st.session_state["follow"]:
         check_espn(int(season))
         espn = st.session_state["espn"]
-        used = (slot, espn["draft"], espn["picks"])
-        # Only new picks replace the marks, so a fix by hand stays until then.
+        used = (espn["draft"], espn["picks"])
+        # Only new picks replace yours, so a fix by hand stays until then.
         if used != st.session_state.get("used_espn"):
-            marked = sum(
-                len(st.session_state[keys[name]]) for name in ("mine", "taken")
-            )
-            if len(espn["picks"]) >= marked + st.session_state[keys["other"]]:
-                set_marks(season, marks_from_espn(espn["picks"], players, slot))
+            if len(espn["picks"]) >= len(st.session_state[key]):
+                set_picks(season, picks_from_espn(espn["picks"], players))
             st.session_state["used_espn"] = used
     with st.sidebar:
         st.toggle(
@@ -622,51 +728,39 @@ if live:
             st.text_area(
                 "Every pick so far, one per line",
                 key="pasted",
-                help="From pick 1, in order. Replaces the marks below. Your own picks "
-                "come from your draft slot.",
+                help="From pick 1, in order. Replaces every pick marked so far.",
             )
-            st.button("Use this list", on_click=use_list, args=(season, players, slot))
+            st.button("Use this list", on_click=use_list, args=(season, players))
             if unknown := st.session_state.get("unknown"):
-                st.caption(f"Counted as other picks: {', '.join(unknown)}")
-        with st.expander("Fix a pick"):
-            for name, title, others in [
-                ("mine", "My team", "taken"),
-                ("taken", "Taken by others", "mine"),
-            ]:
-                st.multiselect(
-                    title,
-                    labels[~labels.isin(st.session_state[keys[others]])],
-                    key=keys[name],
-                    on_change=save_marks,
-                    args=(season,),
-                    help="Press the x on a player to undo him, or type a name to add one.",
-                )
-            st.number_input(
-                "Kickers, defenses and players not listed",
-                min_value=0,
-                max_value=ROUNDS * TEAMS,
-                key=keys["other"],
-                on_change=save_marks,
-                args=(season,),
-                help="How many have been drafted, by you or anyone. They're only "
-                "counted, to keep the pick number right.",
-            )
+                st.caption(f"Not on this page, so only counted: {', '.join(unknown)}")
         with st.popover("Clear all"):
             st.markdown(f"Remove every {season} pick you've marked?")
-            st.button("Yes, clear them", on_click=clear, args=(season,))
-    # In the order you drafted them, which decides who starts and who's on the bench.
-    mine = players.set_index("label", drop=False).loc[st.session_state[keys["mine"]]]
-    left = players[
-        ~labels.isin(st.session_state[keys["mine"]] + st.session_state[keys["taken"]])
+            st.button("Yes, clear them", on_click=set_picks, args=(season, []))
+    drafted = st.session_state[key]
+    empty = [
+        n for n in range(1, len(picks) * TEAMS + 1) if not "".join(drafted[n - 1 : n])
     ]
-    current = len(players) - len(left) + st.session_state[keys["other"]] + 1
+    current = empty[0] if empty else len(picks) * TEAMS + 1
+    coming = [pick for pick in picks if pick in empty]
+    # In the order you drafted them, which decides who starts and who's on the bench.
+    yours = [drafted[pick - 1] for pick in picks if pick not in empty]
+    by_label = players.set_index("label", drop=False)
+    mine = by_label.loc[[label for label in yours if label in by_label.index]]
+    left = players[~players["label"].isin(drafted)]
+    real, owners = {}, {}
+    if paths.LEAGUE_DRAFTS_CSV.exists():
+        ours = league_drafts(paths.LEAGUE_DRAFTS_CSV.stat().st_mtime)
+        ours = ours[ours["season"] == season]
+        real = picks_from_league(ours, players)
+        owners = dict(zip(ours["overall_pick"].head(TEAMS), ours["owner"]))
 
 done = filled(mine)
-coming = [pick for pick in picks if pick >= current]
 if not coming or left.empty:
     st.info("Your draft is over: you have no picks left.")
+    fill_buttons(season, drafted, real, players, (1, 0))
     if len(mine):
         summary(mine)
+    pick_table(season, drafted, left, picks, current, owners)
     st.stop()
 
 if live:
@@ -676,8 +770,9 @@ if live:
         if now == current
         else f"Pick {current} is up. Yours is {now}, {now - current} away"
     )
-    yours = now == current
-    pick_search(players, left, season, current, yours)
+    up = now == current
+    pick_search(players, left, season, current, up)
+    fill_buttons(season, drafted, real, players, (current, now - 1))
     # In a box of its own: the number of lines in it changes from pick to pick, and
     # Streamlit would redraw everything below, making the page jump.
     with st.container():
@@ -689,7 +784,8 @@ if live:
             elif now + 1 in coming:
                 st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
             named = suggestions(left, mine, current, now, later)
-            suggestion_cards(named, mine, season, later, up=yours)
+            suggestion_cards(named, mine, season, now, later, up)
+    pick_table(season, drafted, left, picks, current, owners)
     positions = choose_positions(done)
 else:
     # --- The whole draft at a glance ----------------------------------------
@@ -818,21 +914,21 @@ for pick in dict.fromkeys([now, later]):
             format=percent, help=f"Chance he's still there at pick {pick}."
         )
 if live:
-    ticks = ["Taken", "Mine"]
-    for place, name in enumerate(ticks):
-        table.insert(place, name, False)
-        columns[name] = st.column_config.CheckboxColumn(width="small")
-    # A new key after every mark, so old ticks don't land on the wrong row.
-    key = f"list_{season}_{'-'.join(positions)}_{current}_{len(shown)}"
+    table.insert(0, "Drafted", False)
+    columns["Drafted"] = st.column_config.CheckboxColumn(
+        width="small", help=f"Tick to put him at pick {current}, the one that's up."
+    )
+    # A new key after every pick, so old ticks don't land on the wrong row.
+    key = f"list_{season}_{'-'.join(positions)}_{hash(tuple(drafted))}"
     st.data_editor(
         table,
         hide_index=True,
         height=600,
         key=key,
-        disabled=[name for name in table.columns if name not in ticks],
+        disabled=[name for name in table.columns if name != "Drafted"],
         column_config=columns,
         on_change=tick,
-        args=(season, key, shown["label"].tolist()),
+        args=(season, current, key, shown["label"].tolist()),
     )
 else:
     st.dataframe(table, hide_index=True, height=600, column_config=columns)
