@@ -2,6 +2,7 @@
 
 import os
 import re
+import unicodedata
 
 import pandas as pd
 import requests
@@ -15,6 +16,30 @@ ESPN_URL = (
     "/segments/0/leagues/{league_id}"
 )
 NOT_PICKED = {None, 0, -1}  # defenses have ids below -16000, so not just "negative"
+
+
+def find_players(search: str, players: pd.DataFrame) -> pd.DataFrame:
+    """Players with a name part starting with each word typed.
+
+    Capitals, accents and punctuation don't matter: "jamarr", "ja'marr" and "chase"
+    all find Ja'Marr Chase. Typos find nobody, so a search can't mark the wrong man.
+    """
+    typed = _words(search)
+    if not typed:
+        return players.iloc[0:0]
+    return players[
+        [
+            all(any(part.startswith(word) for part in _words(name)) for word in typed)
+            for name in players["player"]
+        ]
+    ]
+
+
+def _words(name: str) -> set[str]:
+    """The name's words in plain letters. "Amon-Ra" gives amonra, amon and ra."""
+    plain = unicodedata.normalize("NFKD", name).lower()
+    parts = {*plain.split(), *re.split(r"[\s-]+", plain)}
+    return {re.sub(r"[^a-z0-9]", "", part) for part in parts} - {""}
 
 
 def espn_picks(year: int, league_id: str = "") -> list[tuple[int, int]]:

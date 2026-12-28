@@ -103,9 +103,9 @@ and a guide at the top explains every term:
   position that's hardest to wait on.
 - **Live draft:** three players to take at your pick, with why and any warning
   signs, and the spots you still need to fill. Once your starters are set it
-  suggests bench depth and points out shared bye weeks. Mark each player as taken
-  or yours as the picks are made, paste the list of picks, or let the page follow
-  the draft on ESPN. Whether ESPN shares picks before a draft ends isn't tested
+  suggests bench depth and points out shared bye weeks. Type part of each
+  player's name in the search box as the picks are made, paste the list of picks,
+  or let the page follow the draft on ESPN. Whether ESPN shares picks before a draft ends isn't tested
   yet, so try it in a mock draft first. At the end it sums up your team.
 
 It's a guide: on our 2022-2025 drafts, always following it did about as well as
