@@ -47,13 +47,13 @@ uv run scripts/7_build_draft_board.py
 | 3. `3_analyze_drafts.py` | Grades each draft and redrafts the league in hindsight | `output/3_draft_grades.csv`, `output/3_draft_picks.csv` | a few seconds |
 | 4. `4_league_tendencies.py` | How the league drafts, which strategies each team used, and each owner's habits | `output/4_team_drafts.csv`, `output/4_owner_profiles.csv` | a few seconds |
 | 5. `5_winning_analysis.py` | Tests what goes with winning: points vs schedule luck, the playoffs, every draft factor and strategy, owners, and what champions had in common | nothing: it prints | a few seconds |
-| 6. `6_early_pick_busts.py` | How often round 1-3 picks bust, which warning signs before the draft go with busts, a draft-day checklist, and a watch list for the next draft | `data/6_nfl_player_seasons.csv`, `output/6_early_pick_watch_list.csv` | a few seconds |
+| 6. `6_early_pick_busts.py` | How often round 1-3 picks bust, which warning signs before the draft go with busts, a draft-day checklist, and a watch list for the next draft | `data/6_nfl_player_seasons.csv`, `data/6_nfl_bye_weeks.csv`, `output/6_early_pick_watch_list.csv` | a few seconds |
 | 7. `7_build_draft_board.py` | Every player with ADP each season: his cost, his tier, what similar players returned and how often they busted, and his warning signs. Checks itself on seasons it didn't learn from | `output/7_draft_board.csv` | a few seconds |
 
 Every file starts with the number of the step that makes it.
 
 `data/` holds the downloads: `*_league_*` files come from our ESPN league,
-`1_adp_and_projections.csv` from public sites and `6_nfl_player_seasons.csv` from
+`1_adp_and_projections.csv` from public sites and the `6_nfl_*` files from
 [nflverse](https://github.com/nflverse). `output/` holds the results to
 open:
 
@@ -102,7 +102,8 @@ and a guide at the top explains every term:
 - **Plan my draft:** who is likely to be there at each of your picks, and the
   position that's hardest to wait on.
 - **Live draft:** three players to take at your pick, with why and any warning
-  signs, and the spots you still need to fill. Mark each player as taken or yours
+  signs, and the spots you still need to fill. Once your starters are set it
+  suggests bench depth and points out shared bye weeks. Mark each player as taken or yours
   as the picks are made.
 
 It's a guide: on our 2022-2025 drafts, always following it did about as well as
@@ -150,7 +151,7 @@ access is denied, they've probably expired: copy fresh ones.
 | `fftools/winning.py` | One row per team-season, all-play luck, schedule simulations (step 5) |
 | `fftools/stats.py` | Small-sample tests: rank correlation, shuffles, bootstrap, q-values (step 5) |
 | `fftools/busts.py` | The bust rule and the warning signs before a draft (steps 5 and 6) |
-| `fftools/nfl_history.py` | Each NFL player's age, games and usage by season, from nflverse (step 6) |
+| `fftools/nfl_history.py` | Each NFL player's age, games and usage by season, and bye weeks, from nflverse (step 6) |
 | `fftools/board.py` | The draft board: tiers, values and bust rates from similar players (step 7) |
 | `fftools/draft.py` | Your picks, the odds a player lasts, what waiting costs, and who to take (the app) |
 | `fftools/paths.py` | Every file's name and folder |

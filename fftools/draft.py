@@ -15,6 +15,7 @@ ROUNDS = 14  # since 2024
 POSITIONS = ["RB", "WR", "QB", "TE"]  # what the app advises on
 SUGGESTIONS = 3
 SAME_POSITION = 2  # at most this many of them at one position
+SMALL_COST = 10  # losing fewer points than this by waiting is close to nothing
 
 
 def snake_picks(slot: int) -> list[int]:
@@ -81,6 +82,12 @@ def lineup_spots(mine: pd.DataFrame) -> list[tuple[str, str | None]]:
     return spots + [("Bench", player) for _, player in left]
 
 
+def same_bye(player: pd.Series, mine: pd.DataFrame) -> list[str]:
+    """Your players at his position who are off the same week he is."""
+    clash = (mine["position"] == player["position"]) & (mine["bye"] == player["bye"])
+    return mine.loc[clash.fillna(False), "player"].tolist()
+
+
 def filled(mine: pd.DataFrame) -> list[str]:
     """QB and TE once you have one: you only start one of each."""
     have = mine["position"].value_counts()
@@ -95,6 +102,11 @@ def suggestions(
     `gain` is what passing on a player costs: what waiting until pick `later`
     costs at his position, less how far he is behind the best one there. Before
     your turn, only players likely to last until it count.
+
+    Once waiting costs little everywhere, empty starting spots come first. With
+    none left it's about the bench: the thinner of RB and WR, then the highest
+    upside. On our 2022-2025 drafts no bench rule clearly beat another, so this
+    one just keeps the bench balanced.
     """
     spots = lineup_spots(mine)
     empty = [spot for spot, player in spots if player is None]
@@ -114,6 +126,17 @@ def suggestions(
         rows.append(likely.assign(gain=cost - behind, spot=spot))
     if not rows:
         return left.iloc[0:0].assign(gain=0.0, spot=None)
-    ranked = pd.concat(rows).sort_values(["gain", "value_avg"], ascending=False)
+    ranked = pd.concat(rows)
+    if ranked["gain"].max() >= SMALL_COST:
+        order = ["gain", "value_avg"]
+    elif empty:
+        ranked["fills"] = ranked["spot"].notna()
+        order = ["fills", "value_avg"]
+    else:
+        have = mine["position"].value_counts()
+        thin = "RB" if have.get("RB", 0) <= have.get("WR", 0) else "WR"
+        ranked["thin"] = ranked["position"] == thin
+        order = ["thin", "value_high"]
+    ranked = ranked.sort_values(order, ascending=False)
     ranked = ranked[ranked.groupby("position").cumcount() < SAME_POSITION]
     return ranked.head(SUGGESTIONS)

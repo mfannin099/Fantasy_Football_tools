@@ -21,7 +21,7 @@ import pandas as pd
 
 from fftools.board import HIGH, draft_board
 from fftools.busts import EARLY_PICKS, POSITIONS
-from fftools.paths import ADP_CSV, DRAFT_BOARD_CSV, NFL_SEASONS_CSV
+from fftools.paths import ADP_CSV, BYE_WEEKS_CSV, DRAFT_BOARD_CSV, NFL_SEASONS_CSV
 
 WIDTH = 78
 
@@ -139,9 +139,11 @@ def rookies(board: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    if not NFL_SEASONS_CSV.exists():
-        sys.exit("Run step 6 first: it saves data/6_nfl_player_seasons.csv.")
-    board = draft_board(pd.read_csv(ADP_CSV), pd.read_csv(NFL_SEASONS_CSV))
+    if not (NFL_SEASONS_CSV.exists() and BYE_WEEKS_CSV.exists()):
+        sys.exit("Run step 6 first: it saves the NFL files this needs to data/.")
+    board = draft_board(
+        pd.read_csv(ADP_CSV), pd.read_csv(NFL_SEASONS_CSV), pd.read_csv(BYE_WEEKS_CSV)
+    )
     coverage(board)
     check(board)
     rookies(board)

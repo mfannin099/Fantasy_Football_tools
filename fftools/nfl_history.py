@@ -50,6 +50,21 @@ def _espn_ids() -> pd.DataFrame:
     )
 
 
+def bye_weeks(last_season: int) -> pd.DataFrame:
+    """Each NFL team's bye week by season, from the schedule."""
+    games = nfl.load_schedules(list(range(FIRST_SEASON, last_season + 1))).to_pandas()
+    games = games[games["game_type"] == "REG"]
+    rows = []
+    for season, group in games.groupby("season"):
+        weeks = set(range(1, group["week"].max() + 1))
+        for team in sorted(set(group["home_team"])):
+            played = group[(group["home_team"] == team) | (group["away_team"] == team)]
+            # The first week off: a 2022 game was called off and never replayed.
+            off = min(weeks - set(played["week"]))
+            rows.append({"season": season, "nfl_team": team, "bye": off})
+    return pd.DataFrame(rows)
+
+
 def player_seasons(last_season: int) -> pd.DataFrame:
     """One row per player and regular season, FIRST_SEASON to last_season."""
     weekly = _weekly(list(range(FIRST_SEASON, last_season + 1)))

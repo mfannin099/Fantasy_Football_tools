@@ -22,6 +22,7 @@ ESPN_URL = (
 )
 ESPN_POSITIONS = {1: "QB", 2: "RB", 3: "WR", 4: "TE", 5: "K", 16: "D/ST"}
 ADP_POSITIONS = {"PK": "K", "DEF": "D/ST"}
+NFLVERSE_TEAMS = {"LAR": "LA", "JAC": "JAX", "WSH": "WAS"}  # where they differ
 
 # The two sites call some players different things.
 SAME_PLAYER = {
@@ -76,7 +77,9 @@ def fetch_adp(year: int) -> pd.DataFrame:
             players["name"], players["position"], players["team"]
         )
     ]
-    return players[["key", "name", "position", "adp"]]
+    # His team today, even for an old season, so only the newest one can use it.
+    players["nfl_team"] = players["team"].replace(NFLVERSE_TEAMS)
+    return players[["key", "name", "position", "adp", "nfl_team"]]
 
 
 def fetch_espn(year: int) -> pd.DataFrame:

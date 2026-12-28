@@ -12,7 +12,8 @@ Prints:
   5. The watch list for the next draft (saved to output/6_early_pick_watch_list.csv)
 
 Learns from every finished season of ESPN/FFC ADP since 2018 (step 1), with age,
-games and usage from nflverse (saved to data/6_nfl_player_seasons.csv).
+games and usage from nflverse (saved to data/6_nfl_player_seasons.csv). Also saves
+each NFL team's bye weeks for step 7 (data/6_nfl_bye_weeks.csv).
 docs/early-pick-busts.md explains each sign and test.
 
     uv run scripts/6_early_pick_busts.py    # under a minute
@@ -31,9 +32,10 @@ from fftools.busts import (
     league_picks,
     watch_list,
 )
-from fftools.nfl_history import player_seasons
+from fftools.nfl_history import bye_weeks, player_seasons
 from fftools.paths import (
     ADP_CSV,
+    BYE_WEEKS_CSV,
     LEAGUE_DRAFTS_CSV,
     NFL_SEASONS_CSV,
     PLAYER_POINTS_CSV,
@@ -56,9 +58,11 @@ def pct(x: float) -> str:
 
 def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     adp = pd.read_csv(ADP_CSV)
-    nfl = player_seasons(int(adp["season"].max()))
+    newest = int(adp["season"].max())
+    nfl = player_seasons(newest)
     NFL_SEASONS_CSV.parent.mkdir(exist_ok=True)
     nfl.to_csv(NFL_SEASONS_CSV, index=False)
+    bye_weeks(newest).to_csv(BYE_WEEKS_CSV, index=False)
     return adp, nfl, early_picks(adp, nfl)
 
 

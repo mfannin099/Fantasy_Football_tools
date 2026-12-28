@@ -113,12 +113,30 @@ def _warning_signs(board: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def _byes(board: pd.DataFrame, nfl: pd.DataFrame, byes: pd.DataFrame) -> pd.Series:
+    """Each player's bye week, from the team he started the season with.
+
+    Step 1 knows only his team today, so it's used just for the newest season,
+    for players who haven't played in it.
+    """
+    started = nfl.dropna(subset=["espn_id"]).drop_duplicates(["season", "espn_id"])
+    started = started.set_index(["season", "espn_id"])["first_team"]
+    keys = list(zip(board["season"], board["player_id"].astype(float)))
+    team = pd.Series(started.reindex(keys).to_numpy(), index=board.index)
+    newest = board["season"] == board["season"].max()
+    team = team.fillna(board["nfl_team"].where(newest))
+    weeks = byes.set_index(["season", "nfl_team"])["bye"]
+    off = weeks.reindex(list(zip(board["season"], team)))
+    return pd.Series(off.to_numpy(), index=board.index, name="bye")
+
+
 COLUMNS = [
     "season",
     "season_over",
     "player_id",
     "player",
     "position",
+    "bye",
     "adp",
     "adp_rank",
     "round",
@@ -145,17 +163,21 @@ COLUMNS = [
 ]
 
 
-def draft_board(adp: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
+def draft_board(
+    adp: pd.DataFrame, nfl: pd.DataFrame, byes: pd.DataFrame
+) -> pd.DataFrame:
     """The board for every season with ADP, by season then ADP.
 
-    `adp` is step 1's ADP and projections, `nfl` step 6's NFL player seasons.
+    `adp` is step 1's ADP and projections, `nfl` and `byes` step 6's
+    NFL player seasons and bye weeks.
     """
     board = _costs_and_results(adp)
     board = board.join(_similar(board)).join(_warning_signs(board, nfl))
-    board = board.join(_tiers(board))
+    board = board.join(_tiers(board)).join(_byes(board, nfl, byes))
     board["tier"] = board["tier"].astype("Int64")
     board["player_id"] = board["player_id"].astype("Int64")
     board["similar_players"] = board["similar_players"].astype("Int64")
+    board["bye"] = board["bye"].astype("Int64")
     board["red_flags"] = board["red_flags"].astype("Int64")
     for column in ["value_avg", "value_high", "value"]:
         board[column] = board[column].round(1)

@@ -19,11 +19,13 @@ from fftools.board import TIER_GAP
 from fftools.busts import POSITIONS
 from fftools.draft import (
     ROUNDS,
+    SMALL_COST,
     best_left,
     chance_left,
     filled,
     lineup_spots,
     pick_to_wait_for,
+    same_bye,
     snake_picks,
     suggestions,
 )
@@ -39,7 +41,6 @@ NAMES = {
 SYMBOLS = {"RB": "circle", "WR": "square", "QB": "triangle-up", "TE": "diamond"}
 PLAN, LIVE = "Plan my draft", "Live draft"
 LAST_PICKS = 2  # yours, for a kicker and a defense
-SMALL_COST = 10  # losing fewer points than this by waiting is close to nothing
 STILL_THERE = 0.05  # the plan's list hides players less likely than this to last
 
 
@@ -148,16 +149,17 @@ def waiting(players: pd.DataFrame, current: int, now: int, later: int) -> pd.Dat
     return pd.DataFrame(rows).sort_values("cost", ascending=False, kind="stable")
 
 
-def advice(costs: pd.DataFrame, later: int, skip: list[str]) -> str:
+def advice(costs: pd.DataFrame, later: int, skip: list[str], live: bool) -> str:
     """The comparison in one or two plain sentences."""
     open_costs = costs[~costs["position"].isin(skip)]
     if open_costs.empty:
         return "You already have a starter at every position left."
     top = open_costs.iloc[0]
     if top["cost"] < SMALL_COST:
-        text = (
-            "**No rush at any position.** Waiting costs little everywhere, so take "
-            "the player you like best."
+        text = "**No rush at any position.** Waiting costs little everywhere, so " + (
+            "the players above are chosen for the spots you still need."
+            if live
+            else "take the player you like best."
         )
     else:
         text = (
@@ -174,8 +176,14 @@ def advice(costs: pd.DataFrame, later: int, skip: list[str]) -> str:
     return text
 
 
-def why(player: pd.Series, later: int) -> str:
+def why(player: pd.Series, mine: pd.DataFrame, later: int) -> str:
     """One line on why a player is suggested."""
+    if all(name for _, name in lineup_spots(mine)):
+        have = (mine["position"] == player["position"]).sum()
+        return (
+            f"Bench depth: you have {have} at {player['position']}. Upside of "
+            f"{points(player['value_high'])} extra points."
+        )
     cost = points(player["gain"])
     if cost >= SMALL_COST:
         reason = f"Passing costs about {cost} points by pick {later}."
@@ -186,7 +194,9 @@ def why(player: pd.Series, later: int) -> str:
     return reason
 
 
-def suggestion_cards(picks: pd.DataFrame, season: int, later: int, up: bool) -> None:
+def suggestion_cards(
+    picks: pd.DataFrame, mine: pd.DataFrame, season: int, later: int, up: bool
+) -> None:
     """The players to take, best first, with a button once it's your turn."""
     for place, (col, (_, player)) in enumerate(zip(st.columns(3), picks.iterrows())):
         with col.container(border=True, height="stretch"):
@@ -194,8 +204,13 @@ def suggestion_cards(picks: pd.DataFrame, season: int, later: int, up: bool) -> 
             st.caption(
                 f"{player['position']}, tier {player['tier']:.0f}, usual pick "
                 f"{player['adp']:.0f}, {points(player['value_avg'])} extra points"
+                + (f", bye week {player['bye']:.0f}" if pd.notna(player["bye"]) else "")
             )
-            st.markdown(why(player, later))
+            st.markdown(why(player, mine, later))
+            if clash := same_bye(player, mine):
+                st.markdown(
+                    f":orange[:material/event_busy: Same bye as {', '.join(clash)}]"
+                )
             if pd.notna(player["warning_signs"]):
                 st.markdown(f":orange[:material/warning: {player['warning_signs']}]")
             if up:
@@ -351,7 +366,9 @@ ones that won't.
 3. When a kicker, a defense or someone not listed goes, add 1 to **Other picks
    made**. That keeps the pick number right.
 4. When it's your turn, choose one of the three players named at the top. The
-   first is the one it costs most to pass on.
+   first is the one it costs most to pass on. Once your starters are set, they're
+   for your bench: the thinner of running back and receiver first, by **upside**,
+   the extra points the best tenth of players like him reached.
 5. Use your last two picks on a kicker and a defense.
 
 **How far to trust it.** It's a guide. On our 2022-2025 drafts, always taking the
@@ -423,7 +440,7 @@ if live:
         elif now + 1 in coming:
             st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
         named = suggestions(left, mine, current, now, later)
-        suggestion_cards(named, season, later, up=now == current)
+        suggestion_cards(named, mine, season, later, up=now == current)
     positions = choose_positions(done)
 else:
     # --- The whole draft at a glance ----------------------------------------
@@ -465,7 +482,7 @@ elif later is not None:
     elif now + 1 in coming:
         st.markdown(f"You also pick at {now + 1}, right after, so choose two.")
     costs = waiting(left, current, now, later)
-    st.markdown(advice(costs, later, done))
+    st.markdown(advice(costs, later, done, live))
     st.dataframe(
         pd.DataFrame(
             {
@@ -506,6 +523,7 @@ table = pd.DataFrame(
         "Pos": shown["position"],
         "Tier": shown["tier"],
         "Usual pick": shown["adp"],
+        "Bye": shown["bye"],
         "Extra points": shown["value_avg"],
         "Best case": shown["value_high"],
         "Helps": shown["useful_rate"] * 100,

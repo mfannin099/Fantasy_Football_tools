@@ -73,6 +73,7 @@ to learn from. **One row per player per season.**
 | `actual_points` | number | Points in ESPN's public PPR game through week 17 (week 16 before 2021). Scored like our league for QB, RB, WR and TE |
 | `adp` | number | Average draft position (see **ADP**). Blank if he wasn't being drafted |
 | `adp_rank` | number | His place in ADP order (see **ADP rank**). Blank if no ADP |
+| `nfl_team` | text | His NFL team **on the day step 1 ran**, even for old seasons, so use it only for the newest one. Blank if no ADP |
 | `season_over` | true/false | True once the season's fantasy weeks are all played, so points are final |
 
 ### `data/1_board_snapshots.csv`
@@ -268,6 +269,16 @@ season's numbers keep changing until it's over.
 | `birth_date` | date | Birth date |
 | `rookie_season` | year | His first NFL season |
 
+### `data/6_nfl_bye_weeks.csv`
+
+From nflverse's NFL schedule. **One row per NFL team per season.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season` | year | NFL season, 2016 on |
+| `nfl_team` | text | Team, as nflverse writes it (the Rams are LA) |
+| `bye` | number | The week the team is off |
+
 ### `output/6_early_pick_watch_list.csv`
 
 Players likely to go in rounds 1-3 of the next draft, with their warning signs.
@@ -322,6 +333,7 @@ match ours for them.
 | `season_over` | true/false | True once the season's points are final. The results columns are blank until then |
 | `player_id` | number | ESPN's player id |
 | `player`, `position` | text | Player and ESPN position |
+| `bye` | number | His bye week, from the team he started the season with. Blank for past seasons if he didn't play, and for defenses |
 | `adp`, `adp_rank` | number | See **ADP** and **ADP rank** |
 | `round` | number | The round his ADP rank falls in, in a 12-team draft |
 | `adp_pos_rank` | number | His place at his position by ADP: 6 = RB6. His **cost** |

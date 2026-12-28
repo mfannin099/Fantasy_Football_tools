@@ -3,7 +3,7 @@ makes it.
 
   data/    downloads: *_league_* from our ESPN league (steps 1 and 2),
            1_adp_and_projections and 1_board_snapshots from public sites,
-           6_nfl_player_seasons from nflverse
+           6_nfl_player_seasons and 6_nfl_bye_weeks from nflverse
   output/  the finished analysis from steps 3, 4, 6 and 7, for you to open
            (step 5 only prints)
 
@@ -36,6 +36,7 @@ PROFILES_CSV = OUTPUT_DIR / "4_owner_profiles.csv"
 
 # Step 6: early-pick bust vetting
 NFL_SEASONS_CSV = DATA_DIR / "6_nfl_player_seasons.csv"
+BYE_WEEKS_CSV = DATA_DIR / "6_nfl_bye_weeks.csv"
 WATCH_LIST_CSV = OUTPUT_DIR / "6_early_pick_watch_list.csv"
 
 # Step 7: scripts/7_build_draft_board.py
