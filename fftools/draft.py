@@ -19,6 +19,7 @@ TOP = 3  # the suggestions to show first...
 SAME_POSITION = 2  # ...with at most this many at one position
 SUGGESTIONS = 10  # all of them...
 SAME_POSITION_ALL = 5  # ...with at most this many
+ADP_ROUNDS = 2  # rounds in which the suggestions go in ADP order
 # Picks after his ADP rank that our league takes a player, past the early rounds.
 LATER_THAN_ADP = {"QB": 5, "TE": -2}
 SMALL_COST = 10  # losing fewer points than this by waiting is close to nothing
@@ -203,9 +204,13 @@ def suggestions(
 
     The first three hold at most two of a position, so there's always a choice.
 
-    `gain` is what passing on a player costs: what waiting until pick `later`
-    costs at his position, less how far he is behind the best one there. Before
-    your turn, only players likely to last until it count.
+    Rounds 1 and 2 go in ADP order. The best few at each position are worth about the
+    same there, and on 2018-2026 drafts going by `gain` instead lost about half a
+    point a week, though that could be luck.
+
+    After that `gain` sets the order. It's what passing on a player costs: what
+    waiting until pick `later` costs at his position, less how far he is behind the
+    best one there. Before your turn, only players likely to last until it count.
 
     Once waiting costs little everywhere, empty starting spots come first. With
     none left it's about the bench: the thinner of RB and WR, then the highest
@@ -230,7 +235,10 @@ def suggestions(
     if not rows:
         return left.iloc[0:0].assign(gain=0.0, spot=None)
     ranked = pd.concat(rows)
-    if ranked["gain"].max() >= SMALL_COST:
+    if now <= ADP_ROUNDS * TEAMS:
+        ranked["early"] = -ranked["adp_rank"]
+        order = ["early"]
+    elif ranked["gain"].max() >= SMALL_COST:
         order = ["gain", "value_avg"]
     elif empty:
         ranked["fills"] = ranked["spot"].notna()

@@ -7,8 +7,8 @@ has the real weeks of a past player who cost about the same. Every pick being
 compared faces the same rooms and seasons, so only the pick itself differs.
 
 Tested on our 2022-2026 drafts from every slot, taking the top one of the first five
-suggestions scored about 1 point a week more than taking the first suggestion, but
-no more than drafting by ADP. So it's a second opinion, and doesn't set the order.
+suggestions scored about the same as taking the first suggestion, or drafting by
+ADP. So it's a second opinion, and doesn't set the order.
 
 It all works on arrays with a row per run, so hundreds of drafts take a moment.
 """
@@ -22,6 +22,7 @@ from scipy.stats import norm
 
 from fftools.board import NEAR_SHARE, NEAR_SPOTS
 from fftools.draft import (
+    ADP_ROUNDS,
     KICKER_DEFENSE,
     POSITIONS,
     SMALL_COST,
@@ -314,6 +315,9 @@ class Draft:
             gain,
             np.where((empty > 0)[:, None], by_need, upside),
         )
+        if pick <= ADP_ROUNDS * TEAMS:
+            rank = self.players["adp_rank"].to_numpy(float)
+            score = np.where(np.isinf(value), -np.inf, -rank[best])
         chosen = best[rows, score.argmax(axis=1)]
         for index in reversed(names):
             chosen = np.where(taken[:, index], chosen, index)

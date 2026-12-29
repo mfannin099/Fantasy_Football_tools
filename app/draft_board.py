@@ -47,6 +47,7 @@ from fftools import paths
 from fftools.board import TIER_GAP
 from fftools.busts import POSITIONS, SHORT, projections
 from fftools.draft import (
+    ADP_ROUNDS,
     KICKER_DEFENSE,
     ROUNDS,
     SMALL_COST,
@@ -892,8 +893,15 @@ def suggestion_cards(
             if picks["projection"].isna().all()
             else ""
         )
+        by_adp = (
+            f"In rounds 1-{ADP_ROUNDS}, suggestions go in the order players usually "
+            "go. "
+            if now <= ADP_ROUNDS * TEAMS
+            else ""
+        )
         st.caption(
-            "**Extra points**, **Best case** and **Busts** are how players at his cost "
+            by_adp
+            + "**Extra points**, **Best case** and **Busts** are how players at his cost "
             "have done. Warning signs don't change the order, so weigh them yourself."
             + unchecked
         )
@@ -1796,7 +1804,7 @@ GUIDES = {
 1. **After every pick, type the player's name** and press Enter. Can't find him? Press
    **Skip**. Made a mistake? Press **Undo**.
 2. **On your turn, press Draft him** on your plan or a suggestion. The first suggestion
-   costs most to pass on.
+   is the next to go by ADP in rounds 1-2, then the one that costs most to pass on.
 3. **To practice,** press **Fill in picks**: the other teams draft as they really did,
    up to your turn.
 """,

@@ -73,6 +73,18 @@ def test_autopilot_takes_the_top_suggestion(players, number):
     assert players["label"][chosen[0]] == top["label"]
 
 
+def test_early_suggestions_go_in_adp_order(players):
+    left = players[players["value_avg"].notna()].copy()
+    mine = players.iloc[0:0]
+    early = suggestions(left, mine, 13, 13, 36)
+    assert early["adp_rank"].iloc[0] == left["adp_rank"].min()
+    assert early["adp_rank"].head(3).is_monotonic_increasing
+    # From round 3 what waiting costs decides, so somebody else can be first.
+    left.loc[left["position"] == "TE", "value_avg"] *= 5
+    assert suggestions(left, mine, 25, 25, 48)["position"].iloc[0] == "TE"
+    assert suggestions(left, mine, 13, 13, 36)["adp_rank"].iloc[0] == 1
+
+
 def test_autopilot_follows_the_plan(players):
     wanted = players[players["position"] == "TE"]["label"].iloc[8]
     plan = {"2": {"positions": [], "players": [wanted]}}

@@ -183,8 +183,12 @@ seasons with every team, giving each player the real weeks of a past player who 
 about the same. It shows the points a week your starters average, a bad and a great
 season, and what you usually take next. It leaves out trades, pickups that last, kickers
 and defenses. Treat it as a second opinion: on our 2022-2026 drafts, from every slot, it
-did about a point a week better than the top suggestion, but no better than drafting
-straight by ADP.
+did about as well as the top suggestion and drafting straight by ADP, no better.
+
+**How the suggestions are ordered:** rounds 1-2 go in ADP order, then by what passing on
+each player costs. In 2018-2026 mocks, ordering the first two rounds by that cost too
+lost about half a point a week to ADP. That could be luck, but it's simpler to follow ADP
+where the top players are worth about the same.
 
 **Why the suggestions go by cost, not last year's stats:** at the same cost, last
 season's points, touches, targets and games missed didn't reliably tell good picks

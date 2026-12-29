@@ -104,6 +104,6 @@ def show(
     )
     st.caption(
         f"The rest of the draft, {RUNS} times for each player, and {SEASONS} seasons "
-        "with each team. A second opinion: on our 2022-2026 drafts it did about a point "
-        "a week better than the top suggestion, but no better than drafting by ADP."
+        "with each team. A second opinion: on our 2022-2026 drafts it did about as well "
+        "as the top suggestion and drafting by ADP, no better."
     )
