@@ -70,7 +70,7 @@ open:
 | `output/4_owner_profiles.csv` | owner with 2+ seasons | Habits, results, and a one-line summary |
 | `data/2_league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |
 | `output/6_early_pick_watch_list.csv` | player likely to go in rounds 1-3 next draft | Age, last season's finish and games missed, and every warning sign |
-| `output/7_draft_board.csv` | player with ADP, per season | Cost, ESPN's rank, tier, what similar players returned, bust rate, warning signs and rookies, and how he did once the season is over |
+| `output/7_draft_board.csv` | player with ADP, per season | Cost, projected rank, tier, what similar players returned, bust rate, warning signs and rookies, and how he did once the season is over |
 | `output/7_mock_drafts.csv` | mock draft you saved | Your players in draft order and what to expect from them. If the season has been played, also how it went and how it compares to your real draft. Made by the app |
 | `output/7_draft_plans.csv` | draft plan you saved | Everyone on the plan, and what you want in each round. Made by the app |
 | `output/8_weekly_split.csv` | team and week | Its points, and how many came from the draft, trades, pickups and lineup calls |

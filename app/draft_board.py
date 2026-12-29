@@ -44,7 +44,7 @@ from shared import owners as everyone_ever
 
 from fftools import paths
 from fftools.board import TIER_GAP
-from fftools.busts import POSITIONS
+from fftools.busts import POSITIONS, SHORT, projections
 from fftools.draft import (
     KICKER_DEFENSE,
     ROUNDS,
@@ -209,11 +209,7 @@ def load(stamps: tuple[float, ...]) -> pd.DataFrame:
     board = pd.concat([board, others[columns]], ignore_index=True)
     board = board[board["season"] >= FIRST_LEAGUE_SEASON]
     board["label"] = board["player"] + " (" + board["position"] + ")"
-    # One source for a whole season, so players compare: ESPN's if we have it.
-    has_espn = board.groupby("season")["projected_points"].transform("count") > 0
-    board["projection"] = board["projected_points"].where(
-        has_espn, board["rotowire_points"]
-    )
+    board["projection"] = projections(board)
     board = board.sort_values(
         ["season", "adp_rank", "projection", "player"],
         ascending=[True, True, False, True],
@@ -606,8 +602,7 @@ def waiting(players: pd.DataFrame, current: int, now: int, later: int) -> pd.Dat
         if group.empty:
             continue
         (value, name), (wait_value, wait_name) = (
-            best_left(group, chance_left(group["adp_rank"], current, pick))
-            for pick in (now, later)
+            best_left(group, chance_left(group, current, pick)) for pick in (now, later)
         )
         rows.append(
             {
@@ -727,8 +722,8 @@ def odds_text(player: pd.Series, current: int, pick: int) -> str:
     """How likely he is to last until a pick."""
     if pd.isna(player["adp_rank"]):
         return "Likely there"
-    odds = chance_left(pd.Series([player["adp_rank"]]), current, pick)
-    return f"{odds[0]:.0%} to be there"
+    odds = chance_left(player.to_frame().T, current, pick)
+    return f"{odds.iloc[0]:.0%} to be there"
 
 
 def round_name(rounds: list[int]) -> str:
@@ -812,7 +807,7 @@ def numbers(player: pd.Series, current: int, later: int | None) -> list[tuple]:
         ("Busts", f"{player['bust_rate']:.0%}"),
     ]
     if later is not None:
-        odds = chance_left(pd.Series([player["adp_rank"]]), current, later)[0]
+        odds = chance_left(player.to_frame().T, current, later).iloc[0]
         shown.append((f"There at {later}", f"{odds:.0%}"))
     return shown
 
@@ -890,9 +885,16 @@ def suggestion_cards(
             if up:
                 draft_button(player, season, now, first=place == 1)
     if picks["value_avg"].notna().any():
+        unchecked = (
+            f" There are no {season} projections, so **{SHORT['proj_lower']}** "
+            "can't be checked."
+            if picks["projection"].isna().all()
+            else ""
+        )
         st.caption(
             "**Extra points**, **Best case** and **Busts** are how players at his cost "
             "have done. Warning signs don't change the order, so weigh them yourself."
+            + unchecked
         )
     more = picks.iloc[TOP:]
     if not up or more.empty:
@@ -1608,7 +1610,7 @@ def compare(
         }
         rows |= dict(numbers(player, current, later))
         if now != current:
-            odds = chance_left(pd.Series([player["adp_rank"]]), current, now)[0]
+            odds = chance_left(player.to_frame().T, current, now).iloc[0]
             rows[f"There at {now}"] = f"{odds:.0%}"
         rows["Warning signs"] = player["warning_signs"]
         side[label] = {
@@ -1713,7 +1715,7 @@ def whole_plan(
     for number, pick in enumerate(picks, start=1):
         positions, names = plan_entry(plan, groups[number])
         wanted = players.set_index("label").reindex(names).dropna(how="all")
-        odds = chance_left(wanted["adp_rank"], 1, pick)
+        odds = chance_left(wanted, 1, pick)
         names = ", ".join(
             f"{n} {o:.0%}" for n, o in zip(wanted["player"], odds.fillna(1))
         )
@@ -2292,7 +2294,7 @@ with player_list:
         st.caption(
             f"Tick **Want** to put a player on your plan for {round_name(rounds).lower()}."
         )
-        likely = chance_left(listed["adp_rank"], current, now) >= STILL_THERE
+        likely = chance_left(listed, current, now) >= STILL_THERE
         at_position = listed["position"].isin(wanted_positions or positions)
         shown = listed[
             listed["label"].isin(chosen)
@@ -2331,7 +2333,7 @@ with player_list:
     columns = dict(PLAYER_COLUMNS)
     for pick in dict.fromkeys([now, later]):
         if pick is not None and pick != current:
-            odds = chance_left(shown["adp_rank"], current, pick) * 100
+            odds = chance_left(shown, current, pick) * 100
             table.insert(
                 table.columns.get_loc("Projected"), f"There at {pick}", odds.values
             )
@@ -2395,9 +2397,9 @@ with player_list:
             args=(season, rounds, key, shown["label"].tolist()),
         )
     source = (
-        "aren't out yet"
+        f"aren't out yet, so **{SHORT['proj_lower']}** can't be checked"
         if players["projection"].isna().all() and makes_order
-        else "weren't saved"
+        else f"weren't saved, so **{SHORT['proj_lower']}** can't be checked"
         if players["projection"].isna().all()
         else "are RotoWire's"
         if players["projected_points"].isna().all()

@@ -28,7 +28,7 @@ RED_FLAGS = {
     "career_year": "Last season was 25%+ better than the one before",
     "new_team": "Changed teams",
     "workload": "RB with 300+ touches last season",
-    "espn_lower": "ESPN projects him 6+ spots below his cost",
+    "proj_lower": "Projected 6+ spots below his cost",
 }
 SHORT = {
     "old": "age",
@@ -39,7 +39,7 @@ SHORT = {
     "career_year": "career year",
     "new_team": "new team",
     "workload": "300+ touches",
-    "espn_lower": "ESPN below cost",
+    "proj_lower": "projected below cost",
 }
 GREEN_FLAGS = {
     "proven": "Finished at or above his cost last season, 14+ games",
@@ -74,6 +74,22 @@ def _ppg_ranks(nfl: pd.DataFrame) -> pd.Series:
         .rank(ascending=False, method="min")
     )
     return ranks.reindex(nfl.index)
+
+
+def projections(adp: pd.DataFrame) -> pd.Series:
+    """Each player's preseason projection: ESPN's, or RotoWire's for a season with
+    none of ESPN's. One source for a whole season, so its players compare."""
+    has_espn = adp.groupby("season")["projected_points"].transform("count") > 0
+    return adp["projected_points"].where(has_espn, adp["rotowire_points"])
+
+
+def projection_ranks(adp: pd.DataFrame) -> pd.Series:
+    """Each player's place at his position that season by projection."""
+    return (
+        projections(adp)
+        .groupby([adp["season"], adp["position"]])
+        .rank(ascending=False, method="first")
+    )
 
 
 def signs(players: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
@@ -144,7 +160,7 @@ def signs(players: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
         & (out["team_now"] != out["team_last"])
     )
     flags["workload"] = (out["position"] == "RB") & (out["touches_last"] >= 300)
-    flags["espn_lower"] = (
+    flags["proj_lower"] = (
         out.get("proj_rank", np.nan) - out.get("adp_pos_rank", np.nan)
     ) >= 6
     flags["proven"] = (out["ppg_rank_last"] <= out.get("adp_pos_rank", np.nan)) & (
@@ -155,7 +171,7 @@ def signs(players: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
     no_cost = out.get("adp_pos_rank", pd.Series(np.nan, index=out.index)).isna()
     flags.loc[no_cost, ["paid_breakout", "proven"]] = np.nan
     no_proj = out.get("proj_rank", pd.Series(np.nan, index=out.index)).isna()
-    flags.loc[no_proj, "espn_lower"] = np.nan
+    flags.loc[no_proj, "proj_lower"] = np.nan
     flags.loc[out["team_now"].isna(), "new_team"] = np.nan
     flags.loc[
         out["is_rookie"], ["paid_breakout", "proven", "career_year", "workload"]
@@ -170,7 +186,8 @@ def early_picks(adp: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
     adp = adp[adp["position"].isin(POSITIONS)].copy()
     by_pos = adp.groupby(["season", "position"])
     adp["adp_pos_rank"] = by_pos["adp"].rank(method="first")
-    adp["proj_rank"] = by_pos["projected_points"].rank(ascending=False, method="first")
+    adp["proj_rank"] = projection_ranks(adp)
+    adp["projection"] = projections(adp)
     adp["finish_rank"] = finish_ranks(adp)
     picks = adp[adp["adp_rank"] <= EARLY_PICKS].copy()
     picks["round"] = np.ceil(picks["adp_rank"] / 12).astype(int)

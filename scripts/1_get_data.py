@@ -37,7 +37,10 @@ from fftools.paths import (
 )
 from fftools.progress import step
 
-SNAPSHOT_COLUMNS = ["season", "player_id", "player", "position", "adp", "adp_rank"]
+SNAPSHOT_COLUMNS = [
+    *["season", "player_id", "player", "position", "adp", "adp_rank"],
+    *["projected_points", "rotowire_points"],
+]
 
 
 def get_league() -> None:
@@ -95,7 +98,7 @@ def snapshot(season: pd.DataFrame) -> None:
     if season["actual_points"].fillna(0).ne(0).any():
         return
     today = date.today().isoformat()
-    rows = season[[*SNAPSHOT_COLUMNS, "projected_points"]].assign(snapshot_date=today)
+    rows = season[SNAPSHOT_COLUMNS].assign(snapshot_date=today)
     if BOARD_SNAPSHOTS_CSV.exists():
         saved = pd.read_csv(BOARD_SNAPSHOTS_CSV)
         saved = saved[~((saved["snapshot_date"] == today) & (saved["season"] == year))]

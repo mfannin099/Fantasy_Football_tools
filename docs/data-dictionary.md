@@ -71,7 +71,7 @@ to learn from. **One row per player per season.**
 | `player` | text | Player's name |
 | `position` | text | QB, RB, WR, TE, K or D/ST |
 | `projected_points` | number | ESPN's preseason points projection. **Blank for 2023 and 2026** (ESPN overwrote them) and for players ESPN didn't project |
-| `rotowire_points` | number | RotoWire's projected PPR points, from Sleeper. **2025 on only**: the older ones were updated during the season, so they show some of what happened. Kept as first saved once games start |
+| `rotowire_points` | number | RotoWire's projected PPR points, from Sleeper. **2025 on only**: the older ones were updated during the season, so they show some of what happened. Kept as first saved once games start. **2025's and 2026's were first saved in December 2026**, so they may show some of what happened too |
 | `actual_points` | number | Points in ESPN's public PPR game through week 17 (week 16 before 2021). Scored like our league for QB, RB, WR and TE |
 | `adp` | number | Average draft position (see **ADP**). Blank if he wasn't being drafted |
 | `adp_source` | text | Whose ADP it is: `Fantasy Football Calculator`, or `Sleeper` for a coming season the first has nothing for yet |
@@ -95,7 +95,7 @@ nor was projected for are left out.
 
 ### `data/1_board_snapshots.csv`
 
-Dated copies of the coming season's ADP and ESPN projections, so the board can
+Dated copies of the coming season's ADP and projections, so the board can
 be rebuilt as it stood on draft day. Each run of step 1 adds one before that
 season's games start; a second run on the same day replaces that day's copy.
 Starts with 2027: earlier seasons can't be recovered. **One row per player per
@@ -103,7 +103,7 @@ copy.**
 
 | Column | Type | Meaning |
 |---|---|---|
-| `season`, `player_id`, `player`, `position`, `adp`, `adp_rank`, `projected_points` | | As in `1_adp_and_projections.csv`, on the day of the copy |
+| `season`, `player_id`, `player`, `position`, `adp`, `adp_rank`, `projected_points`, `rotowire_points` | | As in `1_adp_and_projections.csv`, on the day of the copy |
 | `snapshot_date` | date | The day step 1 made the copy |
 
 ---
@@ -364,8 +364,8 @@ match ours for them.
 | `projected_points` | number | ESPN's preseason projection. Blank for 2023 and 2026 |
 | `rotowire_points` | number | RotoWire's projection, 2025 on. The app shows it for a season with none of ESPN's |
 | `last_year_points` | number | His points the season before. Blank for rookies and for 2018 |
-| `proj_rank` | number | His place at his position by ESPN's projection, among everyone ESPN projected |
-| `espn_vs_cost` | number | `proj_rank` minus `adp_pos_rank`. 6 or more means ESPN ranks him well below his cost, the one warning sign that went with busts |
+| `proj_rank` | number | His place at his position by projection, among everyone projected: ESPN's, or RotoWire's for a season with none of ESPN's (2026). Blank for 2023 |
+| `proj_vs_cost` | number | `proj_rank` minus `adp_pos_rank`. 6 or more means he's projected well below his cost, the one warning sign that went with busts |
 | `tier` | number | His tier at his position, 1 = best. A tier holds players within 20 points of the best `value_avg` in it. Past players in the same tier were close to a coin flip against each other (54%) |
 | `value_avg` | number | Average value of similar players, smoothed so a cheaper player at a position is never worth more than a dearer one |
 | `value_high` | number | High end: the 90th percentile of similar players, smoothed the same way |
@@ -376,7 +376,7 @@ match ours for them.
 | `age` | number | Age on 1 September of the season |
 | `red_flags` | number | How many of step 6's warning signs he has |
 | `warning_signs` | text | Those signs, short, separated by `,` |
-| `espn_lower`, `proven` | 1/0 | Two signs on their own: ESPN ranks him 6+ places below his cost, and he finished at or above his cost last season in 14+ games. Blank where unknown |
+| `proj_lower`, `proven` | 1/0 | Two signs on their own: he's projected 6+ places below his cost, and he finished at or above his cost last season in 14+ games. Blank where unknown |
 | `actual_points` | number | His points that season |
 | `value` | number | His points above a free pickup that season, 0 at worst, on the same scale |
 | `finish_rank` | number | His place at his position by points |

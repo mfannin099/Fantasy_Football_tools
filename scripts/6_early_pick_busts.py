@@ -70,6 +70,19 @@ def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return adp, nfl, early_picks(adp, nfl)
 
 
+def only_preseason(done: pd.DataFrame) -> pd.DataFrame:
+    """The finished picks, with the projection sign blank unless it used ESPN's.
+
+    RotoWire's 2026 projections were first saved that December, so they may show
+    injuries from the season. The board shows them, but they aren't evidence.
+    """
+    done = done.copy()
+    has_espn = done.groupby("season")["projected_points"].transform("count") > 0
+    done["red_flags"] -= done["proj_lower"].where(~has_espn).fillna(0).astype(int)
+    done["proj_lower"] = done["proj_lower"].where(has_espn)
+    return done
+
+
 def base_rates(done: pd.DataFrame) -> None:
     seasons = f"{done['season'].min()}-{done['season'].max()}"
     heading(f"1. HOW OFTEN EARLY PICKS BUST ({len(done)} top-36 picks, {seasons})")
@@ -137,15 +150,16 @@ def sign_tests(done: pd.DataFrame) -> pd.DataFrame:
     print(
         "with/without = share of those picks that busted. p = how often random luck"
         "\nlooks this strong; q = p adjusted for testing every sign at once."
-        "\n(ESPN projections are missing for 2023, so that sign uses the other seasons.)"
+        "\n(The projection sign leaves out 2023 and 2026, which have no ESPN projections"
+        "\nfrom before the season.)"
     )
-    flagged = done[done["espn_lower"] == 1]
-    healthy = flagged[flagged["projected_points"] > 0]
+    flagged = done[done["proj_lower"] == 1]
+    healthy = flagged[flagged["projection"] > 0]
     print(
-        f"\nCaveat on the ESPN sign: these are ESPN's last preseason projections, so they"
+        f"\nCaveat on the projection sign: these are the last preseason projections, so they"
         f"\ninclude late-August news (a player hurt just before the season is projected"
         f"\nat 0). Leaving those out, {int(healthy['bust'].sum())} of {len(healthy)}"
-        f" still busted. On draft day, use ESPN's projection that day."
+        f" still busted. On draft day, use that day's projection."
     )
     return tests
 
@@ -360,7 +374,7 @@ def next_draft(adp: pd.DataFrame, nfl: pd.DataFrame, tests: pd.DataFrame) -> Non
 @step(6, "Downloading NFL history and finding warning signs")
 def main() -> None:
     adp, nfl, picks = load()
-    done = picks[picks["season_over"]]
+    done = only_preseason(picks[picks["season_over"]])
     base_rates(done)
     league_check(
         pd.read_csv(LEAGUE_DRAFTS_CSV),

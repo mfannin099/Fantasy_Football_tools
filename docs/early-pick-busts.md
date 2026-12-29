@@ -46,13 +46,17 @@ before the draft.
 | Career year | Last season's points per game were 25%+ above the season before |
 | Changed teams | Different team in week 1 than last season |
 | 300+ touches | RB with 300+ carries plus catches last season |
-| ESPN below cost | ESPN's preseason projection ranks him 6+ places below his cost |
+| Projected below cost | His preseason projection ranks him 6+ places below his cost |
 | *Proven (green)* | Finished at or above his cost last season, in 14+ games |
 
-**ESPN below cost** uses ESPN's last preseason projection, which includes news
+**Projected below cost** uses ESPN's last preseason projection, which includes news
 up to the season's start (a player hurt in late August is projected at 0). Step 6
-prints the result without those players too. On draft day, use ESPN's
-projection from that day.
+prints the result without those players too. On draft day, use the projection from
+that day.
+
+For a season with none of ESPN's, the watch list and the draft board use RotoWire's.
+The test leaves those seasons out: RotoWire's 2026 projections were first saved that
+December, so they may already show injuries from the season.
 
 ## The tests
 
@@ -72,7 +76,7 @@ projection from that day.
 
 - A third of early picks bust, about 12 a year, and about seven in ten busts are
   injuries.
-- ESPN's projection ranking a player well below his ADP is the one sign that
+- A projection ranking a player well below his ADP is the one sign that
   clears the bar: most of those players busted.
 - Age past the prime, an RB's heavy workload, and a cost above last season's
   finish each go with more busts, but could be chance.

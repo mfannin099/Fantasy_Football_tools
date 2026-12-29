@@ -14,7 +14,15 @@ import pandas as pd
 from scipy.optimize import isotonic_regression
 
 from fftools.adp_projections import last_week
-from fftools.busts import POSITIONS, RED_FLAGS, SHORT, finish_ranks, is_bust, signs
+from fftools.busts import (
+    POSITIONS,
+    RED_FLAGS,
+    SHORT,
+    finish_ranks,
+    is_bust,
+    projection_ranks,
+    signs,
+)
 from fftools.lineup import TEAMS, above_replacement
 
 HIGH = 0.9  # the high end: what the best tenth of similar players reached
@@ -26,12 +34,12 @@ NEAR_SHARE = 0.3  # ...or this share of his place at his position, if wider
 
 
 def _costs_and_results(adp: pd.DataFrame) -> pd.DataFrame:
-    """Every player with ADP: his cost, ESPN's rank, and how he did."""
+    """Every player with ADP: his cost, his projected rank, and how he did."""
     adp = adp.reset_index(drop=True)
     by_pos = adp.groupby(["season", "position"])
     adp["adp_pos_rank"] = by_pos["adp"].rank(method="first")
-    # ESPN's rank and the finish are among everyone, with ADP or not.
-    adp["proj_rank"] = by_pos["projected_points"].rank(ascending=False, method="first")
+    # The projected rank and the finish are among everyone, with ADP or not.
+    adp["proj_rank"] = projection_ranks(adp)
     adp["finish_rank"] = finish_ranks(adp)
     results = adp.dropna(subset=["player_id"])[["season", "player_id", "actual_points"]]
     results = results.assign(season=results["season"] + 1)
@@ -49,7 +57,7 @@ def _costs_and_results(adp: pd.DataFrame) -> pd.DataFrame:
     board["bust"] = is_bust(board["adp_pos_rank"], board["finish_rank"]).where(skill)
     board.loc[~board["season_over"], ["value", "finish_rank", "bust"]] = np.nan
     board["round"] = np.ceil(board["adp_rank"] / TEAMS).astype(int)
-    board["espn_vs_cost"] = board["proj_rank"] - board["adp_pos_rank"]
+    board["proj_vs_cost"] = board["proj_rank"] - board["adp_pos_rank"]
     return board
 
 
@@ -129,7 +137,7 @@ def _warning_signs(board: pd.DataFrame, nfl: pd.DataFrame) -> pd.DataFrame:
             "age": flagged["age"].round(1),
             "red_flags": flagged["red_flags"],
             "warning_signs": text,
-            "espn_lower": flagged["espn_lower"],
+            "proj_lower": flagged["proj_lower"],
             "proven": flagged["proven"],
         },
         index=skill.index,
@@ -170,7 +178,7 @@ COLUMNS = [
     "rotowire_points",
     "last_year_points",
     "proj_rank",
-    "espn_vs_cost",
+    "proj_vs_cost",
     "tier",
     "value_avg",
     "value_high",
@@ -181,7 +189,7 @@ COLUMNS = [
     "age",
     "red_flags",
     "warning_signs",
-    "espn_lower",
+    "proj_lower",
     "proven",
     "actual_points",
     "value",

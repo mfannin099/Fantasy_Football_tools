@@ -1,7 +1,7 @@
 """Step 7 of 8: the draft board for every season, for the app.
 
   output/7_draft_board.csv   one row per player with ADP, per season: his cost,
-                             ESPN's rank, his tier, what players like him
+                             his projected rank, his tier, what players like him
                              returned and how often they busted, his warning
                              signs, and (once the season is over) how he did
 

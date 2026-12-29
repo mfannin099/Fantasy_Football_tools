@@ -19,6 +19,8 @@ TOP = 3  # the suggestions to show first...
 SAME_POSITION = 2  # ...with at most this many at one position
 SUGGESTIONS = 10  # all of them...
 SAME_POSITION_ALL = 5  # ...with at most this many
+# Picks after his ADP rank that our league takes a player, past the early rounds.
+LATER_THAN_ADP = {"QB": 5, "TE": -2}
 SMALL_COST = 10  # losing fewer points than this by waiting is close to nothing
 
 
@@ -101,20 +103,34 @@ def pick_to_wait_for(picks: list[int], now: int) -> int | None:
     return next((pick for pick in picks if pick > now + 1), None)
 
 
+def _usual_pick(adp_rank, position):
+    """When a player usually goes in our league.
+
+    That's his ADP rank, except that past the early rounds our league waits on
+    quarterbacks and is quicker to take tight ends.
+    """
+    # From nothing at pick 36 to all of it from pick 96 on.
+    later = np.clip((adp_rank - 36) / 60, 0, 1)
+    return adp_rank + pd.Series(position).map(LATER_THAN_ADP).fillna(0).values * later
+
+
 def _spread(adp_rank):
-    """How far from his ADP rank a player usually goes."""
-    return np.minimum(1 + 0.2 * adp_rank, 20)
+    """How far from his usual pick a player tends to go."""
+    return 1.15 * np.minimum(1 + 0.2 * adp_rank, 20)
 
 
-def chance_left(adp_rank: pd.Series, now: int, later: int) -> pd.Series:
+def chance_left(players: pd.DataFrame, now: int, later: int) -> pd.Series:
     """Chance each player still there at pick `now` is there at pick `later`.
 
-    When a player goes is spread around his ADP rank by about 1 pick at the
-    top of the draft and 20 from pick 95 on, measured on our 2022-2026 drafts.
+    `players` needs adp_rank and position. When a player goes is spread around his
+    usual pick by about 1 pick at the top of the draft and 23 from pick 95 on. Both
+    were fit to picks 1-120 of our 2022-2026 drafts. Fit without each season and
+    tested on it, they beat the ADP rank and a narrower spread in four of the five.
     """
-    spread = _spread(adp_rank)
+    adp_rank = players["adp_rank"].astype(float)
+    usual, spread = _usual_pick(adp_rank, players["position"]), _spread(adp_rank)
     # Logs, because a player who has fallen a long way has tiny odds at both.
-    gone_by = [norm.logsf((pick - 0.5 - adp_rank) / spread) for pick in (now, later)]
+    gone_by = [norm.logsf((pick - 0.5 - usual) / spread) for pick in (now, later)]
     return pd.Series(np.exp(gone_by[1] - gone_by[0]), index=adp_rank.index)
 
 
@@ -202,9 +218,9 @@ def suggestions(
         group = left[left["position"] == position]
         if position in filled(mine) or group.empty:
             continue
-        at_now = chance_left(group["adp_rank"], current, now)
+        at_now = chance_left(group, current, now)
         cost = best_left(group, at_now)[0]
-        cost -= best_left(group, chance_left(group["adp_rank"], current, later))[0]
+        cost -= best_left(group, chance_left(group, current, later))[0]
         likely = group[at_now >= 0.5]
         behind = likely["value_avg"].max() - likely["value_avg"]
         spot = position if position in empty else None
@@ -242,7 +258,8 @@ def fill_mock(
     """
     picks = [*picks, *[""] * (until - 1 - len(picks))]
     ranks = players["adp_rank"].to_numpy()
-    strayed = ranks + np.random.default_rng(seed).normal(0, _spread(ranks))
+    usual = _usual_pick(ranks, players["position"])
+    strayed = usual + np.random.default_rng(seed).normal(0, _spread(ranks))
     order = players.assign(strayed=strayed).sort_values("strayed")
     order = list(zip(order["label"], order["position"]))
     position_of = dict(zip(players["label"], players["position"]))
