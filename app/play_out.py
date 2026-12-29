@@ -3,14 +3,23 @@
 The numbers come from fftools/simulate.py.
 """
 
+import html
 import json
 
 import pandas as pd
 import streamlit as st
-from shared import fit
+from shared import position_tag
 
 from fftools import paths
-from fftools.simulate import RUNS, SEASONS, Draft, Pool, season_pool, try_picks
+from fftools.simulate import (
+    RUNS,
+    SEASONS,
+    WEEKS,
+    Draft,
+    Pool,
+    season_pool,
+    try_picks,
+)
 
 LAST_ROUND = 8  # later picks rarely start, so they hardly change the points
 PLAYERS = 5  # to compare
@@ -43,6 +52,15 @@ def _results(
     return try_picks(draft, labels, pool)
 
 
+def _name(label: str) -> str:
+    return label.rsplit(" (", 1)[0]
+
+
+def _short(label: str) -> str:
+    first, _, rest = _name(label).partition(" ")
+    return f"{first[0]}. {rest}" if rest else first
+
+
 def _names(names: list[str]) -> str:
     return " and ".join(filter(None, [", ".join(names[:-1]), names[-1]]))
 
@@ -63,47 +81,45 @@ def show(
     table = _results(
         season, drafted, labels[:PLAYERS], slot, rounds, json.dumps(plan), stamps
     )
-    names = [label.rsplit(" (", 1)[0] for label in table.index]
+    names = [_name(label) for label in table.index]
     close = [name for name, near in zip(names, table["close"]) if near]
-    st.markdown("**Play it out**")
+    fewer = [round(gap * WEEKS) for gap in table["behind"]]
+    st.markdown("**Play it out: the team each pick leads to**")
     if len(close) > 1:
-        st.markdown(f"Too close to call: **{_names(close)}**. Take who you like best.")
-    else:
-        ahead = table["behind"].iloc[1]
         st.markdown(
-            f"**{names[0]}** leaves you with the best team, by {ahead:.1f} points a week."
+            f"Too close to call: **{_names(close)}**. Choose by who you'd get next."
         )
-    st.dataframe(
-        pd.DataFrame(
-            {
-                "Take now": table.index,
-                "Points": table["points"],
-                "Then usually": table["then"].map(", ".join),
-                "Range": [
-                    f"{low:.0f} to {high:.0f}"
-                    for low, high in zip(table["low"], table["high"])
-                ],
-            }
-        ),
-        hide_index=True,
-        height=fit(len(table)),
-        column_config={
-            "Points": st.column_config.NumberColumn(
-                format="%.1f",
-                help="What your starters average a week, without the kicker and defense.",
-            ),
-            "Then usually": st.column_config.TextColumn(
-                help="The position you most often take with each of your next picks: "
-                "your plan's, or the top suggestion's."
-            ),
-            "Range": st.column_config.TextColumn(
-                help="Points a week in a bad and a great season: one in ten is worse, "
-                "and one in ten better."
-            ),
-        },
+    else:
+        st.markdown(
+            f"**{names[0]}** leaves you with the best team, by about {fewer[1]} points "
+            "over the season."
+        )
+    rounds = [number for number, *_ in table["then"].iloc[0]]
+    heads = ["Take now", "Season points", *(f"Then round {n}" for n in rounds)]
+    rows = []
+    for label, behind, then in zip(table.index, fewer, table["then"]):
+        position = label.rsplit("(", 1)[1].rstrip(")")
+        cells = [
+            f"{position_tag(position)}<b>{html.escape(_name(label))}</b>",
+            f"{behind} fewer" if behind else "Most",
+        ]
+        for _, usual, share, who in then:
+            cells.append(
+                f"{position_tag(usual)}{share:.0%}<small>like "
+                f"{html.escape(_short(who))}</small>"
+            )
+        rows.append("".join(f"<td>{cell}</td>" for cell in cells))
+    st.html(
+        '<table class="ahead"><tr>'
+        + "".join(f"<th>{head}</th>" for head in heads)
+        + "</tr>"
+        + "".join(f"<tr>{row}</tr>" for row in rows)
+        + "</table>"
     )
     st.caption(
-        f"The rest of the draft, {RUNS} times for each player, and {SEASONS} seasons "
-        "with each team. A second opinion: on our 2022-2026 drafts it did about as well "
-        "as the top suggestion and drafting by ADP, no better."
+        "**Season points:** how many fewer your starters score over a season than with "
+        "the best choice here. **Then round...:** the position you usually take next, "
+        "how often, and the one you most often get. From finishing the draft "
+        f"{RUNS} times for each player and playing {SEASONS} seasons with each team. On "
+        "our 2022-2026 drafts it did about as well as the top suggestion, no better."
     )

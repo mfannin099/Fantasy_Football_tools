@@ -385,9 +385,9 @@ def try_picks(
 ) -> pd.DataFrame:
     """Finish the draft with each of `labels` as your pick now, and compare.
 
-    A row per label, best first: `points` a week, the `low` and `high` tenth of
-    seasons, how far `behind` the best he is, whether that's too `close` to call,
-    and `then`, the positions you most often take with your next picks.
+    A row per label, best first: `points` a week, how far `behind` the best he is,
+    whether that's too `close` to call, and `then`: for each of your next picks, the
+    round, the position you most often take, how often, and who that most often is.
     """
     rng = np.random.default_rng(seed)
     rooms = draft.rooms(runs, rng)
@@ -402,10 +402,8 @@ def try_picks(
     table = pd.DataFrame(
         {
             "points": points,
-            "low": np.quantile(scores, 0.1, axis=1),
-            "high": np.quantile(scores, 0.9, axis=1),
             "behind": points.max() - points,
-            "then": [_usual_positions(draft, picks) for picks in after],
+            "then": [_likely(draft, picks) for picks in after],
         },
         index=labels,
     )
@@ -413,11 +411,20 @@ def try_picks(
     return table.sort_values("points", ascending=False, kind="stable")
 
 
-def _usual_positions(draft: Draft, picks: np.ndarray) -> list[str]:
-    """The position taken most often at each pick. `picks` is run x pick."""
-    usual = []
-    for column in picks.T:
-        taken = draft.position[column[column >= 0]]
-        if len(taken):
-            usual.append(ORDER[np.bincount(taken).argmax()])
-    return usual
+def _likely(draft: Draft, picks: np.ndarray) -> list[tuple[int, str, float, str]]:
+    """(round, position, share of runs, label) for each later pick of yours.
+
+    `picks` is run x pick. The player is the usual one at the usual position.
+    """
+    mine = draft.slots[draft.slot]
+    rounds = [n for n, pick in enumerate(mine, start=1) if pick > draft.current]
+    likely = []
+    for number, column in zip(rounds, picks.T):
+        column = column[column >= 0]
+        if not len(column):
+            continue
+        usual = np.bincount(draft.position[column]).argmax()
+        who = np.bincount(column[draft.position[column] == usual])
+        label = draft.players["label"][who.argmax()]
+        likely.append((number, ORDER[usual], who.sum() / len(picks), label))
+    return likely

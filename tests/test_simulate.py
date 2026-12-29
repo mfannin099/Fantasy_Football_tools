@@ -109,6 +109,18 @@ def test_better_player_comes_out_ahead_and_order_does_not_matter(players):
     pd.testing.assert_frame_equal(table, turned)
 
 
+def test_likely_later_picks(players):
+    wanted = players[players["position"] == "TE"]["label"].iloc[8]
+    plan = {"2": {"positions": [], "players": [wanted]}}
+    draft = Draft(players, [], 1, ROUNDS, plan)
+    labels = players["label"].head(2).tolist()
+    table = try_picks(draft, labels, even_pool(players), runs=30, seasons=1)
+    for then in table["then"]:
+        assert [number for number, *_ in then] == [2, 3, 4]
+        assert (then[0][1], then[0][3]) == ("TE", wanted)
+        assert all(0 < share <= 1 for _, _, share, _ in then)
+
+
 def test_player_without_adp_still_fills_his_spot(players):
     draft = Draft(players, ["Somebody New (QB)"], 1, ROUNDS)
     assert draft.counts[0, ORDER.index("QB")] == 1

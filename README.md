@@ -180,8 +180,8 @@ side, with their last three seasons.
 **Play it out**, under the suggestions in rounds 1-8, tries up to five players at your
 pick, including any on your plan. For each, it finishes the draft 200 times and plays 10
 seasons with every team, giving each player the real weeks of a past player who cost
-about the same. It shows the points a week your starters average, a bad and a great
-season, and what you usually take next. It leaves out trades, pickups that last, kickers
+about the same. It shows how many points your starters give up over a season against the
+best choice, and who you'd likely get in your next three rounds. It leaves out trades, pickups that last, kickers
 and defenses. Treat it as a second opinion: on our 2022-2026 drafts, from every slot, it
 did about as well as the top suggestion and drafting straight by ADP, no better.
 
