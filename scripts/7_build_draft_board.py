@@ -1,4 +1,4 @@
-"""Step 7 of 7: the draft board for every season, for the app.
+"""Step 7 of 8: the draft board for every season, for the app.
 
   output/7_draft_board.csv   one row per player with ADP, per season: his cost,
                              ESPN's rank, his tier, what players like him
@@ -151,7 +151,10 @@ def main() -> None:
     rookies(board)
     DRAFT_BOARD_CSV.parent.mkdir(exist_ok=True)
     board.to_csv(DRAFT_BOARD_CSV, index=False)
-    print(f"\nSaved {len(board)} rows to output/{DRAFT_BOARD_CSV.name}.")
+    print(
+        f"\nSaved {len(board)} rows to output/{DRAFT_BOARD_CSV.name}. "
+        "Next: uv run scripts/8_after_the_draft.py"
+    )
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 """Look back: how every draft went, and where seasons were won.
 
 Reads steps 1-4: drafts and weekly points from step 1, games and standings from
-step 2, grades and picks from step 3, owner habits from step 4.
+step 2, grades and picks from step 3, owner habits from step 4. The After the draft
+tab, from step 8, is in season_moves.py.
 
 Every pick is judged by its extra points: what he scored above a free pickup at
 his position, against what a pick at that spot is expected to return. That makes
@@ -13,6 +14,7 @@ import html
 
 import pandas as pd
 import plotly.graph_objects as go
+import season_moves
 import streamlit as st
 from scipy.stats import spearmanr
 from shared import (
@@ -554,8 +556,8 @@ with st.sidebar:
 yours = teams[teams["owner"] == owner].sort_values("season")
 finished = yours[yours["season_over"]]
 averages = owner_averages(teams)
-overview, one_season, whole_league, habits = st.tabs(
-    ["Overview", "One season", "The league", "Owner habits"]
+overview, one_season, after_draft, whole_league, habits = st.tabs(
+    ["Overview", "One season", "After the draft", "The league", "Owner habits"]
 )
 
 with overview:
@@ -618,8 +620,8 @@ with overview:
         )
         st.caption(
             "Players drafted ranked well above Points scored? The difference came after "
-            "the draft: waivers, trades, injuries and who started. **One season** shows "
-            "how much."
+            "the draft: waivers, trades, injuries and who started. **After the draft** "
+            "shows which."
         )
 
     # --- Where the owner gains and loses ------------------------------------
@@ -874,6 +876,9 @@ with one_season:
                 },
             )
 
+
+with after_draft:
+    season_moves.show(owner)
 
 with whole_league:
     # --- The league that season ---------------------------------------------

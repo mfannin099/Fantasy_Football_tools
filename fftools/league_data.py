@@ -7,6 +7,9 @@ import pandas as pd
 from dotenv import load_dotenv
 from espn_api.football import League
 
+NOT_STARTING = {20: "bench", 21: "injured reserve"}  # ESPN's numbers for the slots
+PICKUPS = {"WAIVER": "waivers", "FREEAGENT": "free agent"}
+
 
 def connect(year: int | None = None) -> League:
     """Connect to the league for `year`, defaulting to ESPN_SEASON_YEAR.
@@ -206,3 +209,68 @@ def matchups_df(league: League) -> pd.DataFrame:
     if not rows:  # the season hasn't started
         return pd.DataFrame()
     return pd.DataFrame(rows).sort_values(["week", "game", "owner"])
+
+
+def weekly_rosters_df(league: League) -> pd.DataFrame:
+    """One row per player per team per regular-season week played: who had him, and
+    the lineup slot he was in when the week ended."""
+    owners = {team.team_id: owner_name(team) for team in league.teams}
+    rows = []
+    for week in _regular_weeks(league):
+        data = league.espn_request.league_get(
+            params={"view": ["mMatchup", "mMatchupScore"], "scoringPeriodId": week}
+        )
+        for game in data["schedule"]:
+            for side in ("home", "away"):
+                team = game.get(side, {})
+                roster = team.get("rosterForCurrentScoringPeriod", {})
+                for entry in roster.get("entries", []):
+                    slot = entry["lineupSlotId"]
+                    player = entry["playerPoolEntry"]
+                    rows.append(
+                        {
+                            "season": league.year,
+                            "week": week,
+                            "owner": owners[team["teamId"]],
+                            "player_id": entry["playerId"],
+                            "player": player["player"]["fullName"],
+                            "slot": NOT_STARTING.get(slot, "starter"),
+                            "points": round(player.get("appliedStatTotal", 0), 2),
+                        }
+                    )
+    return pd.DataFrame(rows)
+
+
+def transactions_df(league: League) -> pd.DataFrame:
+    """One row per player added or dropped, off waivers or as a free agent.
+
+    Trades are left out: ESPN often lists them without the players.
+    """
+    owners = {team.team_id: owner_name(team) for team in league.teams}
+    rows = []
+    for week in _regular_weeks(league):
+        data = league.espn_request.league_get(
+            params={"view": "mTransactions2", "scoringPeriodId": week}
+        )
+        for move in data.get("transactions", []):
+            # Some have no status, all of them trades.
+            if move.get("status") != "EXECUTED" or move["type"] not in PICKUPS:
+                continue
+            for item in move.get("items", []):
+                rows.append(
+                    {
+                        "season": league.year,
+                        "week": week,
+                        "owner": owners[move["teamId"]],
+                        "move": item["type"].lower(),
+                        "how": PICKUPS[move["type"]],
+                        "player_id": item["playerId"],
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def _regular_weeks(league: League) -> range:
+    """The regular-season weeks so far, the one under way included."""
+    last = min(league.settings.reg_season_count, league.currentMatchupPeriod)
+    return range(1, last + 1)

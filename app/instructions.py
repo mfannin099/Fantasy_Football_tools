@@ -68,6 +68,14 @@ SCRIPTS = [
             "points, bust risk, bye week and warning signs, for every season."
         ),
     ),
+    (
+        "8_after_the_draft",
+        "Look back (After the draft)",
+        (
+            "Downloads every week's rosters and pickups from ESPN, and works out what each "
+            "team's trades, pickups and lineup calls won or lost."
+        ),
+    ),
 ]
 
 with section("What you have now"):
@@ -78,7 +86,7 @@ with section("What the app needs"):
         """
 | Part of the app | Scripts it needs |
 |---|---|
-| **Look back** | 1, 2, 3 and 4 |
+| **Look back** | 1, 2, 3, 4 and 8 |
 | **Draft board** | 1, 6 and 7 |
 | **Playing out a finished mock** | 1 and 2, as well as the Draft board's |
 
@@ -93,9 +101,9 @@ with section(
     "it's done. Each takes a couple of minutes and stops if a script fails.",
 ):
     for name, which, digits in [
-        ("Everything", "steps 1 to 7", "1-7"),
+        ("Everything", "steps 1 to 8", "1-8"),
         ("Draft board", "steps 1, 6 and 7", "167"),
-        ("Look back", "steps 1 to 4", "1-4"),
+        ("Look back", "steps 1 to 4, and 8", "1-48"),
     ]:
         st.markdown(f"**{name}** ({which})")
         st.code(

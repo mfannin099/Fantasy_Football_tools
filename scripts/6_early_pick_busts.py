@@ -1,4 +1,4 @@
-"""Step 6 of 7: which round 1-3 picks bust, and the warning signs before the draft.
+"""Step 6 of 8: which round 1-3 picks bust, and the warning signs before the draft.
 
 A bust is an early pick (top 36 by ADP) who finished 12 or more places worse at
 his position than he was drafted: drafted as RB6, finished RB18 or worse.

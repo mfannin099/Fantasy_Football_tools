@@ -4,8 +4,9 @@ makes it.
   data/    downloads: *_league_* from our ESPN league (steps 1 and 2),
            1_adp_and_projections, 1_weekly_points and 1_board_snapshots from
            public sites,
-           6_nfl_player_seasons and 6_nfl_bye_weeks from nflverse
-  output/  the finished analysis from steps 3, 4, 6 and 7, for you to open
+           6_nfl_player_seasons and 6_nfl_bye_weeks from nflverse,
+           8_weekly_rosters and 8_transactions from our ESPN league
+  output/  the finished analysis from steps 3, 4, 6, 7 and 8, for you to open
            (step 5 only prints)
 
 Both are gitignored: they hold league members' names.
@@ -49,3 +50,9 @@ MOCK_DRAFTS_CSV = OUTPUT_DIR / "7_mock_drafts.csv"
 DRAFT_PLANS_CSV = OUTPUT_DIR / "7_draft_plans.csv"
 # The app: your slot and the players taken, so a refresh mid-draft keeps them.
 TAKEN_JSON = DATA_DIR / "7_players_taken.json"
+
+# Step 8: scripts/8_after_the_draft.py
+WEEKLY_ROSTERS_CSV = DATA_DIR / "8_weekly_rosters.csv"
+TRANSACTIONS_CSV = DATA_DIR / "8_transactions.csv"
+WEEKLY_SPLIT_CSV = OUTPUT_DIR / "8_weekly_split.csv"
+TRADES_CSV = OUTPUT_DIR / "8_trades.csv"

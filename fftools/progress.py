@@ -4,7 +4,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-STEPS = 7
+STEPS = 8
 
 
 @contextmanager

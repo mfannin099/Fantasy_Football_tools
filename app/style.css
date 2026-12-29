@@ -194,6 +194,14 @@
 .duo .face { width: 72px; height: 72px; }
 .duo .delta { font: 700 2rem/1 "Barlow Condensed", sans-serif; }
 
+.trades { display: grid; gap: 0.6rem; }
+.trade { display: flex; gap: 1rem; align-items: center; background: var(--raised); border-radius: 12px; padding: 0.8rem 1rem; }
+.trade .grow { min-width: 0; flex: 1; }
+.trade .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.5rem 1rem; margin-top: 0.4rem; }
+.trade small { color: var(--muted); }
+.trade p { margin: 0; line-height: 1.6; }
+.trade .delta { font: 700 2rem/1 "Barlow Condensed", sans-serif; }
+
 @media (max-width: 1100px) {
   .hero { grid-template-columns: 1fr; }
   .hero-text { padding: 2rem 1.75rem 0.5rem; }

@@ -2,13 +2,14 @@
 
 Every file the steps write, in the order they make them. Each file name starts
 with the number of the step that makes it. `data/` holds the downloads (steps 1,
-2 and 6); `output/` holds the analysis (steps 3, 4, 6 and 7). Step 5 only prints. Both
+2, 6 and 8); `output/` holds the analysis (steps 3, 4, 6, 7 and 8). Step 5 only prints. Both
 folders are gitignored because they hold league members' names.
 
 How the grades, strategies and winning analysis are worked out is in
-[draft-grades.md](draft-grades.md), [league-tendencies.md](league-tendencies.md)
-[winning-analysis.md](winning-analysis.md) and
-[early-pick-busts.md](early-pick-busts.md).
+[draft-grades.md](draft-grades.md), [league-tendencies.md](league-tendencies.md),
+[winning-analysis.md](winning-analysis.md),
+[early-pick-busts.md](early-pick-busts.md) and
+[after-the-draft.md](after-the-draft.md).
 
 ## Terms used in several files
 
@@ -413,3 +414,65 @@ replaces its row.
 | `saved_at`, `owner`, `season`, `slot`, `note` | | As in `7_mock_drafts.csv` |
 | `players` | JSON list | Everyone on the plan, in round order, favorite first |
 | `round_1` to `round_14` | text | What you want in that round: positions, then players. Two picks in a row are planned together, so both rounds say the same |
+
+---
+
+## Step 8: `scripts/8_after_the_draft.py`
+
+Regular season only. How the split works is in [after-the-draft.md](after-the-draft.md).
+
+### `data/8_weekly_rosters.csv`
+
+**One row per player per team per week.**
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season`, `week` | number | Season and week |
+| `owner` | text | Who had him when the week ended |
+| `player_id`, `player` | number, text | ESPN's id and his name |
+| `slot` | text | `starter`, `bench` or `injured reserve` |
+| `points` | number | Points he scored that week, started or not |
+
+### `data/8_transactions.csv`
+
+**One row per player added or dropped.** Trades aren't here: ESPN often lists them
+without the players.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season`, `week` | number | Season, and the week ESPN filed it under |
+| `owner` | text | Who made the move |
+| `move` | text | `add` or `drop` |
+| `how` | text | `waivers` or `free agent` |
+| `player_id` | number | ESPN's id |
+
+### `output/8_weekly_split.csv`
+
+**One row per team per week.** `drafted` + `trades` + `pickups` + `lineup_calls` +
+`adjustment` = `points`.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season`, `week`, `owner` | | Season, week and owner |
+| `drafted` | number | What the players it drafted would have scored, starting those ESPN projected highest |
+| `trades` | number | Points its trades added |
+| `pickups` | number | Points its pickups and drops added |
+| `lineup_calls` | number | Points from who the owner started, against ESPN's projections |
+| `adjustment` | number | ESPN's score minus the starters' points. Almost always 0; probably the commissioner's changes |
+| `points` | number | What the team really scored |
+| `best_lineup` | number | The best its roster could have scored, knowing the results |
+| `started` | text | Players started that the projections would have sat, with their points. Blank if none |
+| `espn_had` | text | Who the projections would have started instead. Blank if none |
+
+### `output/8_trades.csv`
+
+**One row per player per side of a trade**, so each traded player has two.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `season`, `week` | number | Season, and the first week he was on the new team |
+| `owner`, `partner` | text | Whose side this row is, and the other team |
+| `side` | text | `got` or `gave` |
+| `player_id`, `player`, `position` | | The player |
+| `points_after` | number | What he scored in the rest of the regular season, for anyone |
+| `lineup_effect` | number | Points all the owner's trades that week added to the team's lineups over the rest of the regular season. The same on every row of that owner and week, so don't add it up by player |

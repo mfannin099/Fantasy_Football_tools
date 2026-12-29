@@ -1,4 +1,4 @@
-"""Step 1 of 7: download everything the draft analysis needs.
+"""Step 1 of 8: download everything the draft analysis needs.
 
   data/1_league_drafts.csv          every pick in every draft our league has had
   data/1_league_player_points.csv   season points for every NFL player, drafted

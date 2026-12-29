@@ -2,8 +2,8 @@
 
 Grades every draft our league has had on ESPN (2022 on), works out what the best
 possible draft would have been, tests what in a draft goes with winning, flags
-the round 1-3 picks most likely to bust, and builds a draft board for planning
-the next draft.
+the round 1-3 picks most likely to bust, builds a draft board for planning the
+next draft, and shows what trades, pickups and lineup calls did afterwards.
 
 The league: 12 teams, full PPR, redraft. Starters are QB, 2 RB, 2 WR, TE, FLEX,
 D/ST and K.
@@ -40,6 +40,10 @@ uv run scripts/6_early_pick_busts.py
 uv run scripts/7_build_draft_board.py
 ```
 
+```bash
+uv run scripts/8_after_the_draft.py
+```
+
 | Step | What it does | Saves | Time |
 |---|---|---|---|
 | 1. `1_get_data.py` | Downloads every draft, every player's points (season and weekly), ADP and projections | `data/1_league_drafts.csv`, `data/1_league_player_points.csv`, `data/1_adp_and_projections.csv`, `data/1_weekly_points.csv`, and before a season starts `data/1_board_snapshots.csv` | under a minute |
@@ -49,11 +53,12 @@ uv run scripts/7_build_draft_board.py
 | 5. `5_winning_analysis.py` | Tests what goes with winning: points vs schedule luck, the playoffs, every draft factor and strategy, owners, and what champions had in common | nothing: it prints | a few seconds |
 | 6. `6_early_pick_busts.py` | How often round 1-3 picks bust, which warning signs before the draft go with busts, a draft-day checklist, and a watch list for the next draft | `data/6_nfl_player_seasons.csv`, `data/6_nfl_bye_weeks.csv`, `output/6_early_pick_watch_list.csv` | a few seconds |
 | 7. `7_build_draft_board.py` | Every player with ADP each season: his cost, his tier, what similar players returned and how often they busted, and his warning signs. Checks itself on seasons it didn't learn from | `output/7_draft_board.csv` | a few seconds |
+| 8. `8_after_the_draft.py` | Splits every team's points after the draft into trades, pickups and lineup calls | `data/8_weekly_rosters.csv`, `data/8_transactions.csv`, `output/8_weekly_split.csv`, `output/8_trades.csv` | under a minute |
 
 Every file starts with the number of the step that makes it.
 
 `data/` holds the downloads: `*_league_*` files come from our ESPN league,
-`1_adp_and_projections.csv` from public sites and the `6_nfl_*` files from
+`8_*` too, `1_adp_and_projections.csv` from public sites and the `6_nfl_*` files from
 [nflverse](https://github.com/nflverse). `output/` holds the results to
 open:
 
@@ -68,19 +73,22 @@ open:
 | `output/7_draft_board.csv` | player with ADP, per season | Cost, ESPN's rank, tier, what similar players returned, bust rate, warning signs and rookies, and how he did once the season is over |
 | `output/7_mock_drafts.csv` | mock draft you saved | Your players in draft order and what to expect from them. If the season has been played, also how it went and how it compares to your real draft. Made by the app |
 | `output/7_draft_plans.csv` | draft plan you saved | Everyone on the plan, and what you want in each round. Made by the app |
+| `output/8_weekly_split.csv` | team and week | Its points, and how many came from the draft, trades, pickups and lineup calls |
+| `output/8_trades.csv` | player and side of a trade | Who gave him and who got him, what he scored afterwards, and what the trade did for the owner's lineup |
 | `data/2_league_matchups.csv` | team and week | Its score, its opponent and their score, and the result, playoffs included |
 
 The [data dictionary](docs/data-dictionary.md) describes every column of every
 file. [docs/draft-grades.md](docs/draft-grades.md) explains how the grades work,
 [docs/league-tendencies.md](docs/league-tendencies.md) the strategy rules and
 owner summaries, [docs/winning-analysis.md](docs/winning-analysis.md) the
-statistics behind step 5, and [docs/early-pick-busts.md](docs/early-pick-busts.md)
-the bust rule and warning signs in step 6. To join files, use `season` and `owner`: team names change.
+statistics behind step 5, [docs/early-pick-busts.md](docs/early-pick-busts.md)
+the bust rule and warning signs in step 6, and
+[docs/after-the-draft.md](docs/after-the-draft.md) how step 8 splits the points. To join files, use `season` and `owner`: team names change.
 
 Or run them all, stopping if one fails:
 
 ```bash
-for s in scripts/[1-7]_*.py; do uv run "$s" || break; done
+for s in scripts/[1-8]_*.py; do uv run "$s" || break; done
 ```
 
 Or only those the draft board needs:
@@ -92,7 +100,7 @@ for s in scripts/[167]_*.py; do uv run "$s" || break; done
 Or only those Look back needs:
 
 ```bash
-for s in scripts/[1-4]_*.py; do uv run "$s" || break; done
+for s in scripts/[1-48]_*.py; do uv run "$s" || break; done
 ```
 
 Run everything the first time: step 6 also reads a file from step 2.
@@ -132,13 +140,15 @@ it means.
 Players are compared by **extra points**: points above a free pickup at the same
 position. A pick that beats what its spot usually returns paid off.
 
-**Look back** has four tabs:
+**Look back** has five tabs:
 
 - **Overview:** an owner's grades and results, where in the draft and at which
   positions they gain and lose ground on the league, and their best and worst picks.
 - **One season:** every pick beside what that pick is expected to return, and how the
   team really scored against the draft left alone, which shows what trades, pickups and
   lineup choices added or cost.
+- **After the draft:** what trades, pickups and lineup calls won or lost each season,
+  every trade and what it did, and the best pickups, worst drops and costliest calls.
 - **The league:** how everyone drafted that season, and how the first three rounds go
   with scoring.
 - **Owner habits:** how each owner tends to draft.
@@ -234,9 +244,9 @@ Scripts download the data and work things out, and the app shows the results:
 
 ```
 ESPN, public sites, nflverse
-        |  downloaded by scripts 1, 2 and 6
+        |  downloaded by scripts 1, 2, 6 and 8
       data/*.csv
-        |  worked out by scripts 3, 4, 6 and 7
+        |  worked out by scripts 3, 4, 6, 7 and 8
      output/*.csv
         |  read by
        app/            what you do in it goes to data/7_players_taken.json
@@ -262,8 +272,9 @@ ESPN, public sites, nflverse
 | `5_winning_analysis.py` | steps 1, 2 and 3 | nothing: it prints | you |
 | `6_early_pick_busts.py` | steps 1 and 2, nflverse | `6_nfl_player_seasons`, `6_nfl_bye_weeks`, `6_early_pick_watch_list` | step 7 |
 | `7_build_draft_board.py` | steps 1 and 6 | `7_draft_board` | Draft board |
+| `8_after_the_draft.py` | steps 1 and 2, ESPN | `8_weekly_rosters`, `8_transactions`, `8_weekly_split`, `8_trades` | Look back (After the draft) |
 
-So **Look back needs steps 1-4**, the **Draft board needs 1, 6 and 7**, and playing out
+So **Look back needs steps 1-4 and 8**, the **Draft board needs 1, 6 and 7**, and playing out
 a finished mock also needs 2. The app never needs step 5.
 
 ### The app: `app/`
@@ -273,6 +284,7 @@ a finished mock also needs 2. The app never needs step 5.
 | `main.py` | Starts the app and lists its pages |
 | `home.py` | Home: where to go, what data you have, and what the words mean |
 | `look_back.py` | Look back: grades, picks, the league and owner habits |
+| `season_moves.py` | Look back's After the draft tab |
 | `draft_board.py` | Draft board: planning, the live draft, mocks and playing out the season |
 | `instructions.py` | Instructions: which scripts to run, and when |
 | `shared.py` | What the pages share: colors, player photos, wording, panels, and saving each person's plan and picks |
@@ -289,7 +301,7 @@ change it through small functions that run before the page redraws.
 | `paths.py` | Every file's name and folder | |
 | `progress.py` | The step number, title and time each script prints | `step` |
 | `lineup.py` | League rules, best lineup, and points above a free pickup. **Edit this if the rules change** | `above_replacement` |
-| `league_data.py` | Our league's drafts, player points, standings and weekly scores from ESPN (steps 1 and 2) | `connect` |
+| `league_data.py` | Our league's drafts, player points, standings, weekly scores, rosters and pickups from ESPN (steps 1, 2 and 8) | `connect` |
 | `adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) | `season_adp_projections` |
 | `grades.py` | Draft grades (step 3) | `grade_teams` |
 | `optimal.py` | The hindsight redraft (step 3) | `optimal_drafts` |
@@ -302,6 +314,7 @@ change it through small functions that run before the page redraws.
 | `draft.py` | Your picks, the odds a player lasts, what waiting costs, who to take, and how other teams pick (the app) | `suggestions`, `fill_picks`, `fill_mock` |
 | `live_draft.py` | Reading picks during a draft, from ESPN, a pasted list or our past drafts (the app) | `espn_picks` |
 | `replay.py` | Plays a drafted league through a real season, week by week (the app) | `play` |
+| `after_draft.py` | Who was traded, picked up and dropped, and the points it made or cost (step 8, the app) | `split_season` |
 | `mock_drafts.py` | Compares a mock's teams, and saves mocks and plans to their CSVs (the app) | `save_mock`, `save_plan` |
 
 ### Making changes
@@ -309,7 +322,7 @@ change it through small functions that run before the page redraws.
 - **A new file:** add its name to `paths.py`, starting with the number of the step that
   makes it, and describe its columns in `docs/data-dictionary.md`.
 - **A new page:** add a file to `app/` and list it in `main.py`.
-- **Before committing:** `uvx ruff check .` and `uvx ruff format .`
+- **Before committing:** `uv run pytest`, `uvx ruff check .` and `uvx ruff format .`
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're
 gitignored and must never be committed. Use Matt's name in any example.
