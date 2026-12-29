@@ -1,0 +1,200 @@
+@import url("https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap");
+/* The app's look, on top of the theme in .streamlit/config.toml. shared.py adds the
+   colors as variables. Gold means you, or the one main thing to press. */
+
+/* --- Page --------------------------------------------------------------- */
+.stMainBlockContainer { padding: 3.25rem clamp(1rem, 3vw, 2.75rem) 5rem; max-width: 1480px; }
+[data-testid="stHeader"] { background: transparent; }
+/* The app's name beside its logo. */
+[data-testid="stSidebarHeader"] [data-testid="stSidebarLogo"] { height: 2.1rem; }
+[data-testid="stLogoSpacer"], [data-testid="stSidebarHeader"] > :first-child { display: flex; align-items: center; }
+[data-testid="stSidebarHeader"] > :first-child::after {
+  content: "Draft tool"; font: 700 1.5rem "Barlow Condensed", sans-serif; margin-left: 0.6rem;
+}
+.st-key-page_title h1 { font-size: clamp(2.2rem, 4vw, 3.1rem); line-height: 1; padding: 0; }
+.st-key-page_title p { color: var(--muted); font-size: 1.05rem; max-width: 65ch; }
+
+/* A section: a quiet raised surface, with no outline. */
+[class*="st-key-panel_"] {
+  background: var(--surface); border-radius: 14px; padding: 1.35rem 1.5rem 1.5rem;
+}
+[class*="st-key-panel_"] h3 { padding: 0 0 0.35rem; }
+[class*="st-key-card_"] {
+  background: var(--raised); border-radius: 12px; padding: 1.15rem 1.25rem 1.25rem;
+}
+.stPlotlyChart .main-svg { background: transparent !important; }
+.stPlotlyChart .bg { fill: transparent !important; }
+
+/* Dark text on gold: Streamlit's white is hard to read. */
+:is([data-testid="stBaseButton-primary"], [data-testid="stMultiSelect"] [data-baseweb="tag"]),
+:is([data-testid="stBaseButton-primary"], [data-testid="stMultiSelect"] [data-baseweb="tag"]) * {
+  color: #0b0f19; font-weight: 600;
+}
+/* Notices: a calm strip in the normal text color. */
+[data-testid="stAlertContainer"] { color: var(--text); padding: 0.75rem 1rem; }
+[data-testid="stExpander"] details { border-color: var(--line); }
+
+/* Figures in one band, split by thin lines. */
+[data-testid="stMetric"] {
+  border: 0; border-left: 2px solid var(--line); border-radius: 0; padding: 0.1rem 0 0.1rem 1rem;
+}
+[data-testid="stMetricValue"] { font-family: "Barlow Condensed", sans-serif; line-height: 1.1; }
+
+/* Figures and player cards wrap on a narrow window instead of squeezing. */
+[class*="st-key-panel_"] [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"], [class*="st-key-pick_"], [class*="st-key-card_"]) {
+  flex-wrap: wrap;
+}
+[data-testid="stColumn"]:has([data-testid="stMetric"]) { min-width: 165px; }
+[class*="st-key-panel_"] [data-testid="stColumn"]:has([class*="st-key-pick_"], [class*="st-key-card_"]) {
+  min-width: 190px;
+}
+
+/* Tables written in markdown. */
+[data-testid="stMarkdownContainer"] table { width: 100%; font-variant-numeric: tabular-nums; }
+[data-testid="stMarkdownContainer"] :is(th, td) {
+  border: 0; border-bottom: 1px solid var(--line); padding: 0.6rem 0.9rem 0.6rem 0; vertical-align: top;
+}
+[data-testid="stMarkdownContainer"] th { color: var(--muted); font-weight: 500; }
+[data-testid="stMarkdownContainer"] tr:last-child td { border-bottom: 0; }
+
+/* --- Home --------------------------------------------------------------- */
+.hero {
+  position: relative; overflow: hidden; border-radius: 18px; min-height: 290px;
+  display: grid; grid-template-columns: minmax(280px, 1fr) minmax(0, 1.15fr); align-items: end;
+  /* Yard lines, fading out behind the words. */
+  background:
+    linear-gradient(90deg, var(--surface) 22%, transparent 75%),
+    repeating-linear-gradient(100deg, transparent 0 78px, rgba(255,255,255,0.055) 78px 80px),
+    linear-gradient(100deg, var(--surface), #24375f);
+}
+.hero-text { padding: 2.5rem 0 2.5rem 2.5rem; align-self: center; }
+.stHtml .hero h1 {
+  padding: 0;
+  font: 700 clamp(2.6rem, 4.4vw, 3.9rem)/0.95 "Barlow Condensed", sans-serif;
+  margin: 0 0 0.9rem; text-wrap: balance;
+}
+.hero p { color: #c3cce0; font-size: 1.1rem; line-height: 1.5; margin: 0; max-width: 40ch; }
+.hero-players { display: flex; justify-content: flex-end; align-items: flex-end; padding-right: 0.5rem; }
+.hero-players figure { margin: 0 0 0 -7%; flex: 0 1 330px; min-width: 0; position: relative; }
+.hero-players img { width: 100%; display: block; filter: drop-shadow(0 8px 18px rgba(0,0,0,0.45)); }
+.hero-players figcaption {
+  position: absolute; left: 50%; bottom: 0.7rem; transform: translateX(-50%); white-space: nowrap;
+  background: var(--canvas); border-radius: 5px; padding: 0.15rem 0.5rem;
+  font: 600 0.95rem "Barlow Condensed", sans-serif;
+}
+.hero-players figcaption i { font-style: normal; color: var(--c); margin-right: 0.3rem; }
+.words { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.4rem 2.5rem; margin: 0; }
+.words dt { font: 600 1.15rem "Barlow Condensed", sans-serif; margin-bottom: 0.15rem; }
+.stHtml :is(dl.words, .words dt, .words dd) { margin: 0; padding: 0; }
+.words dd { color: var(--muted); line-height: 1.5; }
+.stHtml .ideas { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.ideas b { display: block; font: 600 1.15rem "Barlow Condensed", sans-serif; }
+.stHtml .ideas li { margin: 0; padding: 0; color: var(--muted); line-height: 1.45; }
+.ideas li b { color: var(--text); }
+
+/* --- Players ------------------------------------------------------------ */
+.pos {
+  display: inline-block; font: 600 0.82rem/1.5 "Barlow Condensed", sans-serif;
+  background: var(--c); color: #0b0f19; border-radius: 4px; padding: 0 0.38rem;
+}
+.face {
+  position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden;
+  background: color-mix(in srgb, var(--c) 38%, var(--canvas));
+}
+.face img { position: absolute; bottom: 0; left: 50%; height: 92%; max-width: none; transform: translateX(-50%); }
+.face img.logo { height: 74%; bottom: 13%; }
+.pcard .top {
+  position: relative; height: 128px; overflow: hidden; border-radius: 10px 10px 0 0;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--c) 62%, #0b0f19), color-mix(in srgb, var(--c) 14%, #0b0f19) 78%);
+}
+.pcard .top .logo { position: absolute; right: -14px; top: -16px; height: 150px; opacity: 0.2; }
+.pcard .top .shot { position: absolute; right: 0; bottom: 0; height: 122px; }
+.pcard .top .shot.logo { right: 12px; bottom: 14px; top: auto; height: 100px; opacity: 1; }
+.pcard .rank { position: absolute; left: 0.85rem; top: 0.6rem; font: 700 2.6rem/1 "Barlow Condensed", sans-serif; }
+.pcard .top .pos { position: absolute; left: 0.85rem; bottom: 0.75rem; }
+.pcard .body { padding: 0.85rem 0.95rem 0.9rem; }
+.pcard h4 { font: 700 1.5rem/1.1 "Barlow Condensed", sans-serif; margin: 0 0 0.2rem; padding: 0; }
+.meta { color: var(--muted); font-size: 0.88rem; line-height: 1.4; }
+.pcard .why { margin: 0.7rem 0 0; line-height: 1.4; font-size: 0.97rem; }
+[class*="st-key-pick_"] { background: var(--raised); border-radius: 12px; overflow: hidden; gap: 0.5rem; }
+[class*="st-key-pick_"] .stButton { padding: 0 0.95rem 0.95rem; }
+/* Draft buttons line up along the bottom of the cards. */
+[class*="st-key-pick_"] > :last-child:has(.stButton) { margin-top: auto; }
+/* The first suggestion is the one to look at. */
+.st-key-pick_1 { box-shadow: 0 0 0 2px var(--gold); }
+.stats { display: grid; grid-template-columns: 1fr 1fr; margin-top: 0.8rem; border-top: 1px solid var(--line); }
+.stats div { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
+.stats small { display: block; color: var(--muted); font-size: 0.8rem; }
+.stats b { font: 600 1.35rem/1.1 "Barlow Condensed", sans-serif; }
+.tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.7rem; }
+.tag {
+  font-size: 0.8rem; line-height: 1.35; border-radius: 5px; padding: 0.12rem 0.45rem;
+  background: rgba(255,255,255,0.07); color: #cdd5e6;
+}
+.tag.risk { background: rgba(255,133,112,0.16); color: #ffb3a4; }
+.tag.good { background: rgba(76,195,138,0.16); color: #7fdcae; }
+.tag.plan { background: var(--gold); color: #0b0f19; font-weight: 600; }
+.prow { display: flex; gap: 0.85rem; align-items: center; }
+.prow .grow { min-width: 0; flex: 1; }
+.prow b.name { font: 600 1.2rem/1.2 "Barlow Condensed", sans-serif; margin-right: 0.4rem; }
+.prow .tags { margin-top: 0.35rem; }
+
+/* --- The draft ---------------------------------------------------------- */
+.bug { border-radius: 14px; overflow: hidden; background: var(--surface); }
+.bug .cells { display: flex; flex-wrap: wrap; }
+.bug .cells > div { flex: 1 1 140px; padding: 0.85rem 1.25rem; }
+.bug .cells > div:first-child { flex-grow: 1.6; background: var(--raised); }
+.bug small { display: block; color: var(--muted); font-size: 0.86rem; }
+.bug .cells b { font: 700 1.75rem/1.15 "Barlow Condensed", sans-serif; }
+.bug .cells > div.hot { background: var(--gold); color: #0b0f19; }
+.bug .hot small { color: #0b0f19; }
+.rail { display: flex; gap: 3px; padding: 3px; background: var(--canvas); overflow-x: auto; }
+.rail div {
+  flex: 1 0 76px; background: var(--surface); border-radius: 5px; padding: 0.35rem 0.55rem;
+  font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rail small { font: 600 0.82rem "Barlow Condensed", sans-serif; }
+.rail .now { background: var(--raised); }
+.rail .mine { background: var(--gold); color: #0b0f19; font-weight: 600; }
+.rail .mine small { color: #0b0f19; }
+.feed { max-height: 330px; overflow-y: auto; display: grid; gap: 0.3rem; }
+.pick {
+  display: flex; align-items: center; gap: 0.7rem; background: var(--raised); border-radius: 8px;
+  padding: 0.4rem 0.7rem 0.4rem 0.45rem; line-height: 1.25;
+}
+.pick .face { width: 38px; height: 38px; }
+.pick .grow { min-width: 0; flex: 1; }
+.pick b { font-weight: 600; }
+.pick small { display: block; color: var(--muted); font-size: 0.82rem; }
+.pick .no { color: var(--muted); font: 600 1.05rem "Barlow Condensed", sans-serif; }
+.pick.mine { box-shadow: inset 0 0 0 2px var(--gold); }
+.board { display: grid; gap: 3px; padding: 4px; overflow-x: auto; font-size: 0.82rem; }
+.board .head { color: var(--muted); text-align: center; overflow-wrap: anywhere; padding-bottom: 0.3rem; line-height: 1.2; }
+.cell {
+  background: color-mix(in srgb, var(--c) 88%, white); color: #0b0f19; border-radius: 5px;
+  padding: 0.35rem 0.45rem; min-height: 3.6rem; line-height: 1.15;
+}
+.cell b { font: 600 1rem/1.1 "Barlow Condensed", sans-serif; }
+.cell small { display: block; font-size: 0.75rem; }
+.cell.open { background: var(--surface); color: var(--muted); }
+.cell.mine { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 4px var(--gold); position: relative; }
+.roster { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.4rem; }
+.spot { display: flex; align-items: center; gap: 0.6rem; min-height: 54px; background: var(--raised); border-radius: 8px; padding: 0.35rem 0.6rem; line-height: 1.2; }
+.spot .face { width: 40px; height: 40px; }
+.spot small { display: block; color: var(--muted); font-size: 0.78rem; }
+.spot b { font: 600 1.05rem/1.1 "Barlow Condensed", sans-serif; }
+.spot.open { min-height: 36px; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.75rem; }
+.duo .prow { background: var(--raised); border-radius: 12px; padding: 0.9rem 1rem; }
+.duo .face { width: 72px; height: 72px; }
+.duo .delta { font: 700 2rem/1 "Barlow Condensed", sans-serif; }
+
+@media (max-width: 1100px) {
+  .hero { grid-template-columns: 1fr; }
+  .hero-text { padding: 2rem 1.75rem 0.5rem; }
+  .hero-players { justify-content: center; padding: 0 0.5rem; }
+  .hero-players figure:first-child { margin-left: 0; }
+}
+@media (max-width: 760px) {
+  [class*="st-key-panel_"] { padding: 1.1rem 1rem 1.2rem; }
+}

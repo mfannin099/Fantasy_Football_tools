@@ -6,27 +6,35 @@ address = "localhost"
 [client]
 toolbarMode = "minimal"
 
-# Draft night on TV: deep navy, raised panels, one gold accent.
-# The panels' own color is in app/shared.py.
+# Deep ink, quiet surfaces, player colors, and gold for you. The rest of the look is
+# in app/style.css.
 [theme]
 base = "dark"
 primaryColor = "#ffc845"
-backgroundColor = "#0b1120"
-secondaryBackgroundColor = "#202b44"
-textColor = "#eef2fa"
-borderColor = "#2c3957"
-showWidgetBorder = true
-dataframeHeaderBackgroundColor = "#202b44"
-headingFont = "Oswald:https://fonts.googleapis.com/css2?family=Oswald:wght@400..700&display=swap, sans-serif"
-headingFontWeights = 600
-headingFontSizes = ["2.1rem", "1.35rem", "1.2rem", "1.05rem"]
-metricValueFontSize = "2.1rem"
+backgroundColor = "#0b0f19"
+secondaryBackgroundColor = "#1e2840"
+textColor = "#eef1f8"
+borderColor = "#2a3550"
+showWidgetBorder = false
+showSidebarBorder = false
+baseRadius = "9px"
+buttonRadius = "9px"
+dataframeBorderColor = "#222c44"
+dataframeHeaderBackgroundColor = "#1a2338"
+# app/style.css loads the fonts: from here they'd arrive after the page is drawn.
+font = "Barlow, sans-serif"
+headingFont = "'Barlow Condensed', sans-serif"
+headingFontWeights = [700, 600, 600, 600]
+headingFontSizes = ["3rem", "1.9rem", "1.55rem", "1.25rem"]
+metricValueFontSize = "2.5rem"
+metricValueFontWeight = 600
 # Position colors, the same as POSITION_COLORS in app/shared.py: RB, WR, QB, TE.
 blueColor = "#3987e5"
 orangeColor = "#c98500"
 violetColor = "#c14fc4"
 greenColor = "#1aa37a"
+blueBackgroundColor = "#17253f"
 
 [theme.sidebar]
-backgroundColor = "#080d19"
-secondaryBackgroundColor = "#182136"
+backgroundColor = "#10151f"
+secondaryBackgroundColor = "#1c2538"

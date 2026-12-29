@@ -11,6 +11,7 @@ to data/, so a refresh or a visit to another page doesn't lose them.
 
 import html
 import random
+import re
 import time
 from datetime import date
 
@@ -25,10 +26,15 @@ from shared import (
     LIVE,
     PLAN,
     POSITION_COLORS,
+    face,
     fit,
+    image,
+    logo,
     me,
     page_title,
+    photo,
     position_color,
+    position_tag,
     record,
     save,
     saved,
@@ -688,6 +694,35 @@ def badge(position: str, text: str | None = None) -> str:
     return f":{BADGES.get(position, 'gray')}-badge[{text or position}]"
 
 
+def bold(text: str) -> str:
+    """Text as HTML, with its **bold** parts bold."""
+    return re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", html.escape(text))
+
+
+def player_face(label: str) -> str:
+    """The photo of anyone on this season's board, by his label."""
+    name, position = split_label(label)
+    return face(*photos.get(label, (None, None)), position or name)
+
+
+def tag(text: str, kind: str = "") -> str:
+    return f'<span class="tag {kind}">{html.escape(text)}</span>'
+
+
+def player_row(player: pd.Series, lines: list[str], place: int | None = None) -> str:
+    """A player in a row, as HTML: his photo, his name, and lines of HTML about him."""
+    number = f"{place}. " if place else ""
+    return (
+        f'<div class="prow">{player_face(player["label"])}<div class="grow">'
+        f'<b class="name">{number}{html.escape(player["player"])}</b>'
+        f"{position_tag(player['position'])}{''.join(lines)}</div></div>"
+    )
+
+
+def about(text: str) -> str:
+    return f'<div class="meta">{bold(text)}</div>'
+
+
 def odds_text(player: pd.Series, current: int, pick: int) -> str:
     """How likely he is to last until a pick."""
     if pd.isna(player["adp_rank"]):
@@ -747,11 +782,12 @@ def plan_cards(
     for start in range(0, len(cards), 3):
         for col, (wanted_in, label) in zip(st.columns(3), cards[start : start + 3]):
             player = by_label.loc[label]
-            with col.container(border=True, height="stretch"):
-                st.markdown(f"**{player['player']}** {badge(player['position'])}")
-                st.caption(facts(player))
+            key = f"card_plan_{start}_{label}"
+            with col.container(key=key, height="stretch", gap="small"):
+                lines = [about(facts(player))]
                 if wanted_in < rounds[0]:
-                    st.markdown(f":green[Still there from round {wanted_in}]")
+                    lines.append(tag(f"Still there from round {wanted_in}", "good"))
+                st.html(player_row(player, lines))
                 if now == current:
                     st.button(
                         "Draft him",
@@ -762,7 +798,7 @@ def plan_cards(
                         width="stretch",
                     )
                 else:
-                    st.markdown(f"{odds_text(player, current, now)} at pick {now}")
+                    st.html(about(f"{odds_text(player, current, now)} at pick {now}"))
 
 
 def numbers(player: pd.Series, current: int, later: int | None) -> list[tuple]:
@@ -781,18 +817,39 @@ def numbers(player: pd.Series, current: int, later: int | None) -> list[tuple]:
     return shown
 
 
-def caution(player: pd.Series, mine: pd.DataFrame) -> list[str]:
-    """What to watch with a player, or that there's nothing."""
-    lines = []
+def caution(player: pd.Series, mine: pd.DataFrame) -> str:
+    """What to watch with a player, or that there's nothing, as HTML tags."""
+    tags = []
     if clash := same_bye(player, mine):
-        lines.append(f":red[:material/event_busy: Same bye as {', '.join(clash)}]")
+        tags.append(tag(f"Same bye as {', '.join(clash)}", "risk"))
     if pd.notna(player["warning_signs"]):
-        risky = player["red_flags"] >= RISKY
-        many = " More than half with this many busted." if risky else ""
-        lines.append(f":red[:material/warning: {player['warning_signs']}.{many}]")
+        tags += [tag(sign, "risk") for sign in player["warning_signs"].split(", ")]
+        if player["red_flags"] >= RISKY:
+            tags.append(tag("More than half with this many busted", "risk"))
     elif pd.notna(player["value_avg"]):
-        lines.append(":green[:material/check: No warning signs]")
-    return lines
+        tags.append(tag("No warning signs", "good"))
+    return "".join(tags)
+
+
+def player_card(
+    player: pd.Series, place: int, reason: str, shown: list[tuple], tags: str
+) -> str:
+    """A suggestion as HTML: his photo on his position's color, then why and numbers."""
+    color = POSITION_COLORS.get(player["position"], COLORS["rest"])
+    badge_behind = image(logo(player["team"])) if player["player_id"] > 0 else ""
+    stats = "".join(
+        f"<div><small>{name}</small><b>{value}</b></div>" for name, value in shown
+    )
+    return (
+        f'<div class="pcard" style="--c:{color}"><div class="top">{badge_behind}'
+        f"{image(photo(player['player_id'], player['team'], width=340), 'shot')}"
+        f'<span class="rank">{place}</span>{position_tag(player["position"])}</div>'
+        f'<div class="body"><h4>{html.escape(player["player"])}</h4>'
+        f'{about(facts(player))}<p class="why">{bold(reason)}</p>'
+        + (f'<div class="stats">{stats}</div>' if stats else "")
+        + (f'<div class="tags">{tags}</div>' if tags else "")
+        + "</div></div>"
+    )
 
 
 def draft_button(player: pd.Series, season: int, now: int, first: bool) -> None:
@@ -817,34 +874,21 @@ def suggestion_cards(
 ) -> None:
     """The players to take, best first: three cards and, on your turn, a list of more."""
     up = now == current
-    on_plan = {
-        label: f":green[:material/bookmark: On your plan, round {number}]"
-        for label, number in planned.items()
-    }
+
+    def tags(player: pd.Series) -> str:
+        number = planned.get(player["label"])
+        plan = tag(f"On your plan, round {number}", "plan") if number else ""
+        return plan + caution(player, mine)
+
     for place, (col, (_, player)) in enumerate(
-        zip(st.columns(TOP), picks.head(TOP).iterrows())
+        zip(st.columns(TOP), picks.head(TOP).iterrows()), start=1
     ):
-        with col.container(border=True, height="stretch"):
-            st.markdown(
-                f"**{place + 1}. {player['player']}** {badge(player['position'])}"
-            )
-            st.caption(facts(player))
-            if player["label"] in planned:
-                st.markdown(on_plan[player["label"]])
-            st.markdown(why(player, mine, later))
-            if shown := numbers(player, current, later):
-                st.html(
-                    '<div class="stats">'
-                    + "".join(
-                        f"<div><small>{name}</small><b>{value}</b></div>"
-                        for name, value in shown
-                    )
-                    + "</div>"
-                )
-            for line in caution(player, mine):
-                st.markdown(line)
+        with col.container(key=f"pick_{place}", height="stretch"):
+            shown = numbers(player, current, later)
+            reason = why(player, mine, later)
+            st.html(player_card(player, place, reason, shown, tags(player)))
             if up:
-                draft_button(player, season, now, first=place == 0)
+                draft_button(player, season, now, first=place == 1)
     if picks["value_avg"].notna().any():
         st.caption(
             "**Extra points**, **Best case** and **Busts** are how players at his cost "
@@ -855,19 +899,14 @@ def suggestion_cards(
         return
     with st.expander(f"{len(more)} more to consider", icon=":material/expand_more:"):
         for place, (_, player) in enumerate(more.iterrows(), start=TOP + 1):
-            about, button = st.columns([5, 1], vertical_alignment="center")
+            words, button = st.columns([5, 1], vertical_alignment="center")
             shown = [f"{name} {value}" for name, value in numbers(player, now, later)]
             lines = [
-                (
-                    f"**{place}. {player['player']}** {badge(player['position'])} "
-                    f":small[:gray[{facts(player)}]]"
-                ),
-                f":small[{' '.join([why(player, mine, later), *caution(player, mine)])}]",
-                *([f":small[:gray[{' · '.join(shown)}]]"] if shown else []),
+                about(facts(player)),
+                about(" · ".join([why(player, mine, later).rstrip("."), *shown])),
+                f'<div class="tags">{tags(player)}</div>',
             ]
-            if player["label"] in planned:
-                lines.append(f":small[{on_plan[player['label']]}]")
-            about.markdown("  \n".join(lines))
+            words.html(player_row(player, lines, place))
             with button:
                 draft_button(player, season, now, first=False)
 
@@ -952,15 +991,17 @@ def pick_box(
     """One pick as HTML: a line of the running list, or a cell of the board."""
     name, position = split_label(label)
     color = POSITION_COLORS.get(position, COLORS["rest"])
-    who = f"{position} · " if position else ""
+    mine = " mine" if number in yours else ""
+    who = position
     if kind == "pick":
-        who += team_at(number, yours, owners)
-    text = f"{pick_name(number)} " if kind == "pick" else ""
-    return (
-        f'<div class="{kind}{" mine" if number in yours else ""}" style="--c:{color}">'
-        f"{text}<b>{html.escape(name)}</b>"
-        f"<small>{html.escape(who.removesuffix(' · '))}</small></div>"
-    )
+        who = " · ".join(filter(None, [position, team_at(number, yours, owners)]))
+    words = f"<b>{html.escape(name)}</b><small>{html.escape(who)}</small>"
+    if kind == "pick":
+        words = (
+            f'{player_face(label)}<div class="grow">{words}</div>'
+            f'<span class="no">{pick_name(number)}</span>'
+        )
+    return f'<div class="{kind}{mine}" style="--c:{color}">{words}</div>'
 
 
 def scoreboard(
@@ -975,14 +1016,22 @@ def scoreboard(
         ("Your next pick", "Now" if up else f"{now} ({now - current} away)", False),
         ("Last pick", split_label(drafted[last - 1])[0] if last else "None yet", False),
     ]
+    # The picks coming up, so you can see your turn getting closer.
+    ahead = range(current, min(current + TEAMS, len(yours) * TEAMS + 1))
+    rail = "".join(
+        f'<div class="{"mine" if n in yours else "now" if n == current else ""}">'
+        f"<small>{pick_name(n)}</small> "
+        f"{html.escape(team_at(n, yours, owners).split()[0])}</div>"
+        for n in ahead
+    )
     st.html(
-        '<div class="bug">'
+        '<div class="bug"><div class="cells">'
         + "".join(
             f"<div{' class=hot' if hot else ''}><small>{small}</small>"
             f"<b>{html.escape(str(big))}</b></div>"
             for small, big, hot in cells
         )
-        + "</div>"
+        + f'</div><div class="rail">{rail}</div></div>'
     )
 
 
@@ -1000,8 +1049,7 @@ def full_board(drafted: list[str], yours: list[int], owners: dict[int, str]) -> 
             cells.append(
                 pick_box(n, label, yours, owners, "cell")
                 if label
-                else f'<div class="cell" style="--c:transparent"><small>{pick_name(n)}'
-                "</small></div>"
+                else f'<div class="cell open"><small>{pick_name(n)}</small></div>'
             )
     st.html(
         f'<div class="board" style="grid-template-columns:'
@@ -1203,13 +1251,18 @@ def choose_positions(done: list[str]) -> list[str]:
 
 
 def team_line(mine: pd.DataFrame) -> str:
-    """Your spots as badges: in his position's color once filled, grey while empty."""
-    position = dict(zip(mine["player"], mine["position"]))
-    return " ".join(
-        badge(position[player], f"{spot}: {player}")
-        if player
-        else f":gray-badge[{spot}: empty]"
-        for spot, player in lineup_spots(mine)
+    """Your spots as HTML: who fills each, and which are empty."""
+    label = dict(zip(mine["player"], mine["label"]))
+    return (
+        '<div class="roster">'
+        + "".join(
+            f'<div class="spot">{player_face(label[player])}<div><small>{spot}</small>'
+            f"<b>{html.escape(player)}</b></div></div>"
+            if player
+            else f'<div class="spot open">{spot}</div>'
+            for spot, player in lineup_spots(mine)
+        )
+        + "</div>"
     )
 
 
@@ -1218,6 +1271,9 @@ def summary(mine: pd.DataFrame) -> None:
     team = mine.set_index("player")
     rows = [
         {
+            "Photo": photo(*photos[team.at[player, "label"]], width=100)
+            if player
+            else None,
             "Spot": spot,
             "Player": player or "empty",
             **(
@@ -1243,10 +1299,12 @@ def summary(mine: pd.DataFrame) -> None:
     st.dataframe(
         table,
         hide_index=True,
-        height=fit(len(table)),
+        height=40 * len(table) + 38,
+        row_height=40,
         placeholder="–",
         column_config={
             **PLAYER_COLUMNS,
+            "Photo": st.column_config.ImageColumn("", width=48),
             "Really scored": st.column_config.NumberColumn(
                 format="%.0f",
                 help="The extra points he really had that season: points above a free "
@@ -1316,10 +1374,25 @@ def strength(values: dict[int, float], slot: int, owners: dict[int, str]) -> Non
         f"{place} of {len(values)}.**"
     )
     st.dataframe(
-        table,
+        table.style.apply(
+            lambda row: (
+                [f"background-color: {COLORS['you']}22" if row["Team"] == "You" else ""]
+                * len(row)
+            ),
+            axis=1,
+        ),
         hide_index=True,
         height=fit(len(table)),
-        column_config={"Extra points": st.column_config.NumberColumn(format="%.0f")},
+        column_config={
+            "Place": st.column_config.NumberColumn(width=50),
+            "Team": st.column_config.TextColumn(width=160),
+            "Extra points": st.column_config.ProgressColumn(
+                format="%.0f",
+                min_value=0,
+                max_value=max(1.0, *values.values()),
+                color=COLORS["rest"],
+            ),
+        },
     )
     st.caption(
         "Adds up what players at each starter's cost have returned. The "
@@ -1542,6 +1615,14 @@ def compare(
             name: "–" if pd.isna(value) or value in ("nan", "<NA>") else str(value)
             for name, value in rows.items()
         }
+    st.html(
+        '<div class="duo">'
+        + "".join(
+            player_row(listed.loc[label], [about(facts(listed.loc[label]))])
+            for label in chosen
+        )
+        + "</div>"
+    )
     table = pd.DataFrame(side)
     st.dataframe(table, height=fit(len(table)))
     seasons = nfl_seasons(paths.NFL_SEASONS_CSV.stat().st_mtime)
@@ -1801,6 +1882,7 @@ with st.sidebar:
         draft_order(season, last_order)
 live = mode == LIVE
 everyone = board[board["season"] == season]
+photos = dict(zip(everyone["label"], zip(everyone["player_id"], everyone["team"])))
 # The ones the numbers cover: no kickers or defenses, and nobody without ADP.
 players = everyone[everyone["position"].isin(POSITIONS) & everyone["value_avg"].notna()]
 picks = snake_picks(slot)
@@ -1956,7 +2038,7 @@ if live:
     up = now == current
     scoreboard(drafted, picks, owners, current, now)
     # Panels keep the page from jumping: the lines inside them change every pick.
-    decide, history = st.columns([2.3, 1])
+    decide, history = st.columns([2.2, 1])
     with decide:
         with section("Your pick" if up else "Mark the pick", key="mark"):
             pick_search(everyone, all_left, season, current, up)
@@ -1983,11 +2065,12 @@ if live:
             if plan:
                 st.markdown("**What the numbers suggest**")
             suggestion_cards(named, mine, season, current, now, later, planned)
+    with history:
         with section("Your team so far"):
-            st.markdown(team_line(mine))
-    with history, section("What's happened"):
-        so_far(drafted, picks, owners, current)
-        differences(season, drafted, real, picks)
+            st.html(team_line(mine))
+        with section("What's happened"):
+            so_far(drafted, picks, owners, current)
+            differences(season, drafted, real, picks)
     explore = section("Look deeper")
     with explore:
         positions = choose_positions(done)
@@ -2077,11 +2160,8 @@ else:
             for order, label in enumerate(p for p in chosen if p in by_label.index):
                 player = by_label.loc[label]
                 name, up, drop = st.columns([8, 1, 1], vertical_alignment="center")
-                name.markdown(
-                    f"**{order + 1}. {player['player']}** {badge(player['position'])} "
-                    f":small[:gray[{facts(player)}. "
-                    f"{odds_text(player, 1, now)}.]]"
-                )
+                line = about(f"{facts(player)} · {odds_text(player, 1, now)}")
+                name.html(player_row(player, [line], order + 1))
                 up.button(
                     "",
                     icon=":material/arrow_upward:",
@@ -2262,6 +2342,10 @@ with player_list:
     if view == "Last season":  # it's the widest
         basics = [name for name in basics if not name.startswith("There at")]
     table = table[[*basics, *VIEWS[view]]]
+    table.insert(
+        0, "Photo", [photo(*photos[label], width=100) for label in shown["label"]]
+    )
+    columns["Photo"] = st.column_config.ImageColumn("", width=48)
     if live:
         if planned:
             rounds = shown["label"].map(planned)
@@ -2285,6 +2369,7 @@ with player_list:
             hide_index=True,
             placeholder="–",
             height=600,
+            row_height=40,
             key=key,
             disabled=[name for name in table.columns if name != "Drafted"],
             column_config=columns,
@@ -2302,6 +2387,7 @@ with player_list:
             hide_index=True,
             placeholder="–",
             height=600,
+            row_height=40,
             key=key,
             disabled=[name for name in table.columns if name != "Want"],
             column_config=columns,

@@ -198,8 +198,9 @@ It's a guide: on our 2022-2025 drafts, always following it did about as well as
 drafting straight by ADP.
 
 The app shows league members' names, so `.streamlit/config.toml` lets only your
-computer open it. Don't put it online. The heading font comes from Google
-Fonts; without internet the app uses a plain one.
+computer open it. Don't put it online. The fonts come from
+Google Fonts, and the player photos and team logos from ESPN. Without internet the
+app still works, with plain fonts and no photos.
 
 ## Setup
 
@@ -272,7 +273,8 @@ a finished mock also needs 2. The app never needs step 5.
 | `look_back.py` | Look back: grades, picks, the league and owner habits |
 | `draft_board.py` | Draft board: planning, the live draft, mocks and playing out the season |
 | `instructions.py` | Instructions: which scripts to run, and when |
-| `shared.py` | What the pages share: colors, wording, panels, and saving each person's plan and picks |
+| `shared.py` | What the pages share: colors, player photos, wording, panels, and saving each person's plan and picks |
+| `style.css` | How the app looks, on top of the theme in `.streamlit/config.toml` |
 
 Streamlit runs a page from top to bottom on every click. So anything that has to last,
 like picks and plans, is saved to `data/7_players_taken.json` as you go, and buttons

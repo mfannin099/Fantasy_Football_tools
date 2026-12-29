@@ -9,17 +9,24 @@ positions comparable, which raw points don't: almost any QB outscores the RBs
 and WRs taken around him.
 """
 
+import html
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from scipy.stats import spearmanr
 from shared import (
+    BAD,
     COLORS,
+    GOOD,
+    face,
     fit,
     gain_color,
     me,
     page_title,
+    photo,
     position_color,
+    position_tag,
     record,
     section,
 )
@@ -31,6 +38,7 @@ EARLY = "Rounds 1-3"  # step 5: value gained in these rounds goes with winning
 STAGES = {"Rounds 1-3": (1, 3), "Rounds 4-7": (4, 7), "Rounds 8+": (8, 99)}
 MIN_SEASONS = 2  # to be ranked among owners, as in step 4's profiles
 NEEDED = [
+    paths.LEAGUE_DRAFTS_CSV,
     paths.GRADES_CSV,
     paths.PICKS_CSV,
     paths.STANDINGS_CSV,
@@ -53,6 +61,9 @@ def load(stamps: tuple[float, ...]) -> dict[str, pd.DataFrame]:
         best.rename(columns={"player": "round_best", "value": "round_best_value"}),
         on=["season", "round"],
     )
+    # Step 3 leaves out the ids that photos need; step 1's drafts have them.
+    ids = pd.read_csv(paths.LEAGUE_DRAFTS_CSV)[["season", "overall_pick", "player_id"]]
+    picks = picks.merge(ids, on=["season", "overall_pick"], how="left")
     return {
         "grades": pd.read_csv(paths.GRADES_CSV),
         "picks": picks,
@@ -342,17 +353,26 @@ def stage_takeaway(averages: pd.DataFrame, owner: str) -> str:
 
 
 def pick_example(mine: pd.DataFrame) -> str:
-    """The best and worst pick of a draft, worked through."""
-    best = mine.loc[mine["result_gain"].idxmax()]
-    worst = mine.loc[mine["result_gain"].idxmin()]
-    return (
-        f"**Best pick: {best['player']}** at pick {best['overall_pick']}. He scored "
-        f"{best['value']:.0f} extra points, and that pick is expected to return "
-        f"{best['pick_value']:.0f}, so he beat it by {best['result_gain']:.0f}.  \n"
-        f"**Worst pick: {worst['player']}** at pick {worst['overall_pick']}. Expected "
-        f"{worst['pick_value']:.0f}, returned {worst['value']:.0f}: "
-        f"{worst['result_gain']:+.0f}."
-    )
+    """The best and worst pick of a draft as HTML, worked through."""
+    cards = ""
+    for name, row in [
+        ("Best pick", mine["result_gain"].idxmax()),
+        ("Worst pick", mine["result_gain"].idxmin()),
+    ]:
+        pick = mine.loc[row]
+        gain = pick["result_gain"]
+        cards += (
+            f'<div class="prow">{face(pick["player_id"], None, pick["position"])}'
+            f'<div class="grow"><div class="meta">{name}, number '
+            f"{pick['overall_pick']}</div>"
+            f'<b class="name">{html.escape(pick["player"])}</b>'
+            f"{position_tag(pick['position'])}"
+            f'<div class="meta">Expected {pick["pick_value"]:.0f} extra points, '
+            f"returned {pick['value']:.0f}</div></div>"
+            f'<div class="delta" style="color:{GOOD if gain > 0 else BAD}">'
+            f"{gain:+.0f}</div></div>"
+        )
+    return f'<div class="duo">{cards}</div>'
 
 
 page_title(
@@ -512,7 +532,7 @@ with one_season:
                 f"expected**, and {(mine['beat_pick'] & early).sum()} of {early.sum()} in "
                 f"rounds 1-3. Across the league that season, {league_share:.0%} did."
             )
-            st.markdown(pick_example(mine))
+            st.html(pick_example(mine))
             st.plotly_chart(picks_chart(mine), width="stretch")
             st.caption(
                 "A bar above its white line paid off. No bar: no better than a free pickup."
@@ -521,6 +541,7 @@ with one_season:
         with section("Every pick in this draft"):
             pick_columns = pd.DataFrame(
                 {
+                    "Photo": [photo(i, None, width=100) for i in mine["player_id"]],
                     "Round": mine["round"],
                     "Pick": mine["overall_pick"],
                     "Player": mine["player"],
@@ -542,6 +563,7 @@ with one_season:
                 height=fit(len(mine)),
                 placeholder="–",
                 column_config={
+                    "Photo": st.column_config.ImageColumn("", width=48),
                     "Round": st.column_config.NumberColumn(width=50),
                     "Pick": number("%d", "Overall pick, counting from the first."),
                     "Pos": st.column_config.TextColumn(width=45, help="Position."),

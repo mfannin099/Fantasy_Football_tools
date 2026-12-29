@@ -4,8 +4,10 @@ what it saves.
 Each idea has one name everywhere, defined once here.
 """
 
+import html
 import json
 import re
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -19,9 +21,9 @@ from fftools.draft import ME
 COLORS = {
     "you": "#ffc845",
     "rest": "#7385a8",
-    "surface": "#161f33",
+    "surface": "#141b2b",
     "line": "#93a3c4",
-    "expected": "#eef2fa",
+    "expected": "#eef1f8",
     "shade": "rgba(255,255,255,0.05)",
 }
 POSITION_COLORS = {"RB": "#3987e5", "WR": "#c98500", "QB": "#c14fc4", "TE": "#1aa37a"}
@@ -52,80 +54,79 @@ GLOSSARY = {
     "Bye": "The week a player's team doesn't play.",
 }
 
-PANEL = "#161f33"  # what sections sit on
-STYLE = f"""
-<style>
-.stMainBlockContainer {{ padding: 3.5rem clamp(1rem, 3vw, 2.5rem) 4rem; max-width: 1500px; }}
-/* The title: a broadcast caption with a gold slash. */
-.st-key-page_title h1 {{
-  text-transform: uppercase; letter-spacing: 0.02em; padding: 0 0 0 1rem;
-  border-left: 8px solid {COLORS["you"]};
-}}
-/* Each section is a raised panel. */
-[class*="st-key-panel_"] {{
-  background: {PANEL}; border: 1px solid #2c3957; border-radius: 12px;
-  padding: 1.1rem 1.25rem 1.25rem;
-}}
-[class*="st-key-panel_"] h3 {{ padding: 0 0 0.5rem; }}
-/* Charts take their panel's color. */
-.stPlotlyChart .main-svg {{ background: transparent !important; }}
-.stPlotlyChart .bg {{ fill: transparent !important; }}
-/* Dark text on gold: Streamlit's white is hard to read. */
-[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primary"] * {{
-  color: #0b1120; font-weight: 600;
-}}
-[data-testid="stMetricValue"] {{ font-family: Oswald, sans-serif; }}
-/* The scoreboard strip. */
-.bug {{
-  display: flex; flex-wrap: wrap; border-radius: 12px; overflow: hidden;
-  border: 1px solid #2c3957; background: {PANEL};
-}}
-.bug div {{ flex: 1 1 130px; padding: 0.55rem 1rem; border-right: 1px solid #2c3957; }}
-.bug div:last-child {{ border-right: 0; }}
-.bug small {{ display: block; color: #a9b6d0; font-size: 0.8rem; }}
-.bug b {{ font: 600 1.3rem Oswald, sans-serif; }}
-.bug .hot {{ background: {COLORS["you"]}; color: #0b1120; }}
-.bug .hot small {{ color: #0b1120; }}
-/* A suggestion's numbers. */
-.stats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }}
-.stats div {{ background: #202b44; border-radius: 6px; padding: 0.25rem 0.55rem; }}
-.stats small {{ display: block; color: #a9b6d0; font-size: 0.76rem; }}
-.stats b {{ font: 600 1.05rem Oswald, sans-serif; }}
-/* Picks: a running list, and the whole board. */
-.feed {{ max-height: 520px; overflow-y: auto; }}
-.pick {{
-  border-left: 5px solid var(--c); background: #202b44; border-radius: 6px;
-  padding: 0.3rem 0.6rem; margin-bottom: 0.35rem; line-height: 1.3; font-size: 0.92rem;
-}}
-.pick small {{ display: block; color: #a9b6d0; font-size: 0.78rem; }}
-.pick.mine, .cell.mine {{ outline: 2px solid {COLORS["you"]}; outline-offset: -2px; }}
-.board {{ display: grid; gap: 4px; overflow-x: auto; font-size: 0.76rem; }}
-.board .head {{ color: #a9b6d0; text-align: center; overflow-wrap: anywhere; }}
-.cell {{
-  border-top: 4px solid var(--c); background: #202b44; border-radius: 5px;
-  padding: 0.25rem 0.35rem; min-height: 3.4rem; line-height: 1.25;
-}}
-.cell small {{ display: block; color: #a9b6d0; }}
-</style>
-"""
+# The stylesheet's colors: the page, what sits on it, what sits on that, and words.
+SHADES = {
+    "canvas": "#0b0f19",
+    "surface": COLORS["surface"],
+    "raised": "#1e2840",
+    "line": "rgba(255,255,255,0.09)",
+    "text": COLORS["expected"],
+    "muted": "#9dabc8",
+    "gold": COLORS["you"],
+}
+STYLE = Path(__file__).parent / "style.css"
+ESPN_IMAGES = "https://a.espncdn.com/combiner/i?img=/i/"
+
+
+def logo(team: object) -> str | None:
+    """The address of an NFL team's logo on ESPN."""
+    if pd.isna(team) or team == "FA":
+        return None
+    return f"{ESPN_IMAGES}teamlogos/nfl/500/{str(team).lower()}.png&w=160&h=160"
+
+
+def photo(player_id: object, team: object, width: int = 200) -> str | None:
+    """The address of a player's photo on ESPN, or his team's logo for a defense."""
+    if pd.isna(player_id) or player_id <= 0:
+        return logo(team)
+    path = f"headshots/nfl/players/full/{int(player_id)}.png"
+    return f"{ESPN_IMAGES}{path}&w={width}&h={round(width * 0.73)}"
+
+
+def image(address: str | None, kind: str = "") -> str:
+    """An image as HTML. With no internet the space just stays empty."""
+    if not address:
+        return ""
+    kind += " logo" * ("teamlogos" in address)
+    return f'<img src="{html.escape(address)}" alt="" class="{kind.strip()}">'
+
+
+def face(player_id: object, team: object, position: object) -> str:
+    """A player's photo in a circle of his position's color."""
+    color = POSITION_COLORS.get(position, COLORS["rest"])
+    return (
+        f'<div class="face" style="--c:{color}">{image(photo(player_id, team))}</div>'
+    )
+
+
+def position_tag(position: str) -> str:
+    color = POSITION_COLORS.get(position, COLORS["rest"])
+    return f'<span class="pos" style="--c:{color}">{html.escape(position)}</span>'
+
+
+def styles() -> None:
+    """The app's look. Every page needs it once."""
+    colors = "".join(f"--{name}:{color};" for name, color in SHADES.items())
+    st.html(f"<style>{STYLE.read_text()}:root{{{colors}}}</style>")
 
 
 def page_title(title: str, about: str) -> None:
     """The top of every page: its name, and what it's for in a sentence."""
-    st.html(STYLE)
     with st.container(key="page_title", gap="small"):
         st.title(title, anchor=False)
         st.markdown(about)
 
 
 def section(
-    title: str, about: str | None = None, key: str | None = None
+    title: str, about: str | None = None, key: str | None = None, height="content"
 ) -> DeltaGenerator:
     """A panel for one part of a page. Use it with `with`.
 
     Give a `key` if the title changes as you go, so the panel isn't redrawn.
+    `height="stretch"` makes panels side by side the same height.
     """
-    panel = st.container(key="panel_" + (key or re.sub(r"\W+", "_", title.lower())))
+    key = "panel_" + (key or re.sub(r"\W+", "_", title.lower()))
+    panel = st.container(key=key, height=height)
     panel.subheader(title, anchor=False)
     if about:
         panel.caption(about)

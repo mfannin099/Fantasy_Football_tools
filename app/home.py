@@ -1,21 +1,60 @@
 """Home: what the app does, where to go, and what the words mean."""
 
-import streamlit as st
-from shared import GLOSSARY, LIVE, PLAN, data_status, me, page_title, save, section
+import html
 
-page_title(
-    "Fantasy football draft tool",
-    "See how your past drafts turned out, then plan and run your next one. It's built "
-    "on every draft our league has had since 2022.",
+import pandas as pd
+import streamlit as st
+from shared import (
+    GLOSSARY,
+    LIVE,
+    PLAN,
+    POSITION_COLORS,
+    data_status,
+    image,
+    me,
+    photo,
+    save,
+    section,
 )
+
+from fftools import paths
+
+HERO_PLAYERS = 3
+
+
+def hero() -> None:
+    """The top of the page, with the first players off the newest board."""
+    players = ""
+    if paths.DRAFT_BOARD_CSV.exists():
+        board = pd.read_csv(paths.DRAFT_BOARD_CSV)
+        first = board[board["season"] == board["season"].max()].head(HERO_PLAYERS)
+        players = "".join(
+            f'<figure style="--c:{POSITION_COLORS.get(p.position, "")}">'
+            f"{image(photo(p.player_id, None, width=440))}"
+            f"<figcaption><i>{place}</i>{html.escape(p.player)}</figcaption></figure>"
+            for place, p in enumerate(first.itertuples(), start=1)
+        )
+    st.html(
+        '<div class="hero"><div class="hero-text">'
+        f"<h1>Welcome, {html.escape(me().split()[0].capitalize())}.<br>"
+        "Let's win the draft.</h1>"
+        "<p>See how your past drafts turned out, then plan and run your next one. It's "
+        "built on every draft our league has had since 2022.</p></div>"
+        f'<div class="hero-players">{players}</div></div>'
+    )
 
 
 def card(col, icon: str, title: str, about: str, button: str, mode: str | None) -> None:
     """One thing to do. `mode` opens the draft board in it; None opens Look back."""
-    with col.container(border=True, height="stretch"):
+    with col.container(key=f"panel_{icon}", height="stretch"):
         st.subheader(f":material/{icon}: {title}", anchor=False)
         st.markdown(about)
-        pressed = st.button(button, key=f"open_{icon}", type="primary", width="stretch")
+        pressed = st.button(
+            button,
+            key=f"open_{icon}",
+            type="primary" if mode == LIVE else "secondary",
+            width="stretch",
+        )
     if pressed:
         if mode is None:
             st.switch_page("look_back.py")
@@ -24,8 +63,7 @@ def card(col, icon: str, title: str, about: str, button: str, mode: str | None) 
         st.switch_page("draft_board.py")
 
 
-st.subheader(f"Welcome, {me().split()[0].capitalize()}. What do you want to do?")
-st.caption("Not you? Choose your name on the left.")
+hero()
 cols = st.columns(3)
 card(
     cols[0],
@@ -55,18 +93,28 @@ card(
     LIVE,
 )
 
-with section("The idea in 30 seconds"):
-    st.markdown(
-        """
-1. **Every pick has a price.** A good pick returns more than its spot usually does.
-2. **Some positions run out faster.** Take the one that will be much worse by your next
-   turn, and wait on the rest.
-3. **It's a guide.** On our 2022-2025 drafts, always following it did about as well as
-   taking the next player by ADP.
-"""
+IDEAS = [
+    ("Every pick has a price", "A good pick returns more than its spot usually does."),
+    (
+        "Some positions run out faster",
+        "Take the one that will be much worse by your next turn, and wait on the rest.",
+    ),
+    (
+        "It's a guide",
+        (
+            "On our 2022-2025 drafts, always following it did about as well as taking the "
+            "next player by ADP."
+        ),
+    ),
+]
+idea, data = st.columns([3, 2])
+with idea, section("The idea in 30 seconds", height="stretch"):
+    st.html(
+        '<ul class="ideas">'
+        + "".join(f"<li><b>{name}</b>{text}</li>" for name, text in IDEAS)
+        + "</ul>"
     )
-
-with section("Your data"):
+with data, section("Your data", height="stretch"):
     data_status()
     st.page_link(
         "instructions.py",
@@ -77,4 +125,11 @@ with section("Your data"):
 with section(
     "What the words mean", "Pointing at a column's name in any table explains it too."
 ):
-    st.markdown("\n".join(f"- **{word}:** {text}" for word, text in GLOSSARY.items()))
+    st.html(
+        '<dl class="words">'
+        + "".join(
+            f"<div><dt>{word}</dt><dd>{text}</dd></div>"
+            for word, text in GLOSSARY.items()
+        )
+        + "</dl>"
+    )
