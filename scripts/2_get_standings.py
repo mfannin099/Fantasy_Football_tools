@@ -16,8 +16,10 @@ import pandas as pd
 
 from fftools.league_data import connect, matchups_df, standings_df
 from fftools.paths import DATA_DIR, MATCHUPS_CSV, STANDINGS_CSV
+from fftools.progress import step
 
 
+@step(2, "Downloading standings and weekly scores")
 def main() -> None:
     DATA_DIR.mkdir(exist_ok=True)
     current = connect()

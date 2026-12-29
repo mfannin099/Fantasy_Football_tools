@@ -35,6 +35,7 @@ from fftools.paths import (
     PLAYER_POINTS_CSV,
     STANDINGS_CSV,
 )
+from fftools.progress import step
 from fftools.stats import (
     exact_mean_rank_p,
     group_difference,
@@ -539,6 +540,7 @@ def champions(teams: pd.DataFrame, picks: pd.DataFrame) -> None:
     )
 
 
+@step(5, "Testing what goes with winning")
 def main() -> None:
     pd.set_option("display.width", 200)
     teams, picks, matchups = load()

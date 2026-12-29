@@ -269,6 +269,7 @@ change it through small functions that run before the page redraws.
 | File | What it does | Start with |
 |---|---|---|
 | `paths.py` | Every file's name and folder | |
+| `progress.py` | The step number, title and time each script prints | `step` |
 | `lineup.py` | League rules, best lineup, and points above a free pickup. **Edit this if the rules change** | `above_replacement` |
 | `league_data.py` | Our league's drafts, player points, standings and weekly scores from ESPN (steps 1 and 2) | `connect` |
 | `adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) | `season_adp_projections` |

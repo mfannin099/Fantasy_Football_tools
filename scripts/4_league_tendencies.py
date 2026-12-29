@@ -27,6 +27,7 @@ from fftools.paths import (
     STANDINGS_CSV,
     TEAM_DRAFTS_CSV,
 )
+from fftools.progress import step
 from fftools.tendencies import (
     SKILL,
     STRATEGIES,
@@ -75,6 +76,7 @@ def show(title: str, table: pd.DataFrame | pd.Series) -> None:
     print(table.to_string(float_format="{:.1f}".format))
 
 
+@step(4, "Working out how each owner drafts")
 def main() -> None:
     needed = (LEAGUE_DRAFTS_CSV, ADP_CSV, STANDINGS_CSV, GRADES_CSV)
     if not all(path.exists() for path in needed):

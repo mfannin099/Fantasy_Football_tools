@@ -35,6 +35,7 @@ from fftools.paths import (
     PLAYER_POINTS_CSV,
     WEEKLY_POINTS_CSV,
 )
+from fftools.progress import step
 
 SNAPSHOT_COLUMNS = ["season", "player_id", "player", "position", "adp", "adp_rank"]
 
@@ -63,11 +64,11 @@ def get_adp_projections() -> None:
         if season.empty:
             print(f"  {year}: not published yet")
             continue
-        projected = "yes" if season["projected_points"].notna().any() else "NO"
+        projected = "with" if season["projected_points"].notna().any() else "no"
         print(
             f"  {year}: {season['adp'].count()} players with ADP "
             f"({season['adp_source'].iloc[0]}), "
-            f"preseason projections: {projected}"
+            f"{projected} preseason projections"
         )
         seasons.append(season)
     pd.concat(seasons).to_csv(ADP_CSV, index=False)
@@ -103,6 +104,7 @@ def snapshot(season: pd.DataFrame) -> None:
     print(f"  Saved today's copy of the {year} board to {BOARD_SNAPSHOTS_CSV.name}")
 
 
+@step(1, "Downloading drafts, player points, ADP and projections")
 def main() -> None:
     DATA_DIR.mkdir(exist_ok=True)
     print("Our league's drafts:")

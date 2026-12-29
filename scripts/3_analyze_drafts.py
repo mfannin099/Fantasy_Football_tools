@@ -26,6 +26,7 @@ from fftools.paths import (
     PICKS_CSV,
     PLAYER_POINTS_CSV,
 )
+from fftools.progress import step
 
 TEAM = ["season", "team_name"]
 PICK_COLUMNS = [
@@ -116,6 +117,7 @@ def all_grades(picks: pd.DataFrame, adp: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+@step(3, "Grading every draft")
 def main() -> None:
     if not all(p.exists() for p in (LEAGUE_DRAFTS_CSV, PLAYER_POINTS_CSV, ADP_CSV)):
         sys.exit("No data yet - run `uv run scripts/1_get_data.py` first.")

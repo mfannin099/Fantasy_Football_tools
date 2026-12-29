@@ -22,6 +22,7 @@ import pandas as pd
 from fftools.board import HIGH, draft_board
 from fftools.busts import EARLY_PICKS, POSITIONS
 from fftools.paths import ADP_CSV, BYE_WEEKS_CSV, DRAFT_BOARD_CSV, NFL_SEASONS_CSV
+from fftools.progress import step
 
 WIDTH = 78
 
@@ -138,6 +139,7 @@ def rookies(board: pd.DataFrame) -> None:
     )
 
 
+@step(7, "Building the draft board")
 def main() -> None:
     if not (NFL_SEASONS_CSV.exists() and BYE_WEEKS_CSV.exists()):
         sys.exit("Run step 6 first: it saves the NFL files this needs to data/.")

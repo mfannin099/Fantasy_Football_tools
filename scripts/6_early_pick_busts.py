@@ -42,6 +42,7 @@ from fftools.paths import (
     STANDINGS_CSV,
     WATCH_LIST_CSV,
 )
+from fftools.progress import step
 from fftools.stats import group_difference, q_values
 
 WIDTH = 78
@@ -59,10 +60,13 @@ def pct(x: float) -> str:
 def load() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     adp = pd.read_csv(ADP_CSV)
     newest = int(adp["season"].max())
+    print("  NFL player stats and ages...", flush=True)
     nfl = player_seasons(newest)
     NFL_SEASONS_CSV.parent.mkdir(exist_ok=True)
     nfl.to_csv(NFL_SEASONS_CSV, index=False)
+    print("  Bye weeks...", flush=True)
     bye_weeks(newest).to_csv(BYE_WEEKS_CSV, index=False)
+    print(f"  Saved data/{NFL_SEASONS_CSV.name} and data/{BYE_WEEKS_CSV.name}")
     return adp, nfl, early_picks(adp, nfl)
 
 
@@ -353,6 +357,7 @@ def next_draft(adp: pd.DataFrame, nfl: pd.DataFrame, tests: pd.DataFrame) -> Non
     )
 
 
+@step(6, "Downloading NFL history and finding warning signs")
 def main() -> None:
     adp, nfl, picks = load()
     done = picks[picks["season_over"]]
