@@ -15,8 +15,10 @@ ME = "Matt Fannin"  # as ESPN has it
 ROUNDS = 14  # since 2024
 POSITIONS = ["RB", "WR", "QB", "TE"]  # what the app advises on
 KICKER_DEFENSE = ["K", "D/ST"]
-SUGGESTIONS = 3
-SAME_POSITION = 2  # at most this many of them at one position
+TOP = 3  # the suggestions to show first...
+SAME_POSITION = 2  # ...with at most this many at one position
+SUGGESTIONS = 10  # all of them...
+SAME_POSITION_ALL = 5  # ...with at most this many
 SMALL_COST = 10  # losing fewer points than this by waiting is close to nothing
 
 
@@ -181,7 +183,9 @@ def filled(mine: pd.DataFrame) -> list[str]:
 def suggestions(
     left: pd.DataFrame, mine: pd.DataFrame, current: int, now: int, later: int
 ) -> pd.DataFrame:
-    """The players to take at pick `now`, best first.
+    """Up to 10 players to take at pick `now`, best first.
+
+    The first three hold at most two of a position, so there's always a choice.
 
     `gain` is what passing on a player costs: what waiting until pick `later`
     costs at his position, less how far he is behind the best one there. Before
@@ -221,8 +225,10 @@ def suggestions(
         ranked["thin"] = ranked["position"] == thin
         order = ["thin", "value_high"]
     ranked = ranked.sort_values(order, ascending=False)
-    ranked = ranked[ranked.groupby("position").cumcount() < SAME_POSITION]
-    return ranked.head(SUGGESTIONS)
+    at_position = ranked.groupby("position").cumcount()
+    top = ranked[at_position < SAME_POSITION].head(TOP)
+    rest = ranked[at_position < SAME_POSITION_ALL].drop(top.index, errors="ignore")
+    return pd.concat([top, rest]).head(SUGGESTIONS)
 
 
 def fill_mock(

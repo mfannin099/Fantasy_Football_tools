@@ -49,7 +49,7 @@ card(
     cols[2],
     "sports_football",
     "Draft live",
-    "On draft day: mark each pick as it's made and get three suggestions on your "
+    "On draft day: mark each pick as it's made and get suggestions on your "
     "turn. Or practice against a past draft.",
     "Open the live draft",
     LIVE,

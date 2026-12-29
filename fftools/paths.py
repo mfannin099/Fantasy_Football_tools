@@ -45,5 +45,7 @@ WATCH_LIST_CSV = OUTPUT_DIR / "6_early_pick_watch_list.csv"
 DRAFT_BOARD_CSV = OUTPUT_DIR / "7_draft_board.csv"
 # The app: finished mock drafts you saved, to compare.
 MOCK_DRAFTS_CSV = OUTPUT_DIR / "7_mock_drafts.csv"
+# The app: draft plans you saved.
+DRAFT_PLANS_CSV = OUTPUT_DIR / "7_draft_plans.csv"
 # The app: your slot and the players taken, so a refresh mid-draft keeps them.
 TAKEN_JSON = DATA_DIR / "7_players_taken.json"

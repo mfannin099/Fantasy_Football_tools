@@ -86,6 +86,11 @@ STYLE = f"""
 .bug b {{ font: 600 1.3rem Oswald, sans-serif; }}
 .bug .hot {{ background: {COLORS["you"]}; color: #0b1120; }}
 .bug .hot small {{ color: #0b1120; }}
+/* A suggestion's numbers. */
+.stats {{ display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }}
+.stats div {{ background: #202b44; border-radius: 6px; padding: 0.25rem 0.55rem; }}
+.stats small {{ display: block; color: #a9b6d0; font-size: 0.76rem; }}
+.stats b {{ font: 600 1.05rem Oswald, sans-serif; }}
 /* Picks: a running list, and the whole board. */
 .feed {{ max-height: 520px; overflow-y: auto; }}
 .pick {{

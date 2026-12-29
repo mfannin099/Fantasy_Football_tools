@@ -67,6 +67,7 @@ open:
 | `output/6_early_pick_watch_list.csv` | player likely to go in rounds 1-3 next draft | Age, last season's finish and games missed, and every warning sign |
 | `output/7_draft_board.csv` | player with ADP, per season | Cost, ESPN's rank, tier, what similar players returned, bust rate, warning signs and rookies, and how he did once the season is over |
 | `output/7_mock_drafts.csv` | mock draft you saved | Your players in draft order and what to expect from them. If the season has been played, also how it went and how it compares to your real draft. Made by the app |
+| `output/7_draft_plans.csv` | draft plan you saved | Everyone on the plan, and what you want in each round. Made by the app |
 | `data/2_league_matchups.csv` | team and week | Its score, its opponent and their score, and the result, playoffs included |
 
 The [data dictionary](docs/data-dictionary.md) describes every column of every
@@ -146,17 +147,30 @@ with short steps at the top:
 - **Plan my draft:** for each round, choose the positions you want and add the
   players you like, with each one's projected points and chance of still being
   there. Two picks in a row are planned together. The page also shows which position
-  is hardest to wait on at each pick.
+  is hardest to wait on at each pick. **Save this plan** adds it to
+  `output/7_draft_plans.csv`, which opens in Excel.
 - **Live draft:** a scoreboard of who's up, every pick so far with a full board,
   who on your plan is still there, with a button to draft him,
-  then three players the numbers suggest at your pick, with why and any warning
-  signs, and the spots you still need to fill, kicker and defense included. Once your
+  then the three players the numbers suggest at your pick and up to seven more to open
+  below them, with why, what players at their cost have returned, how often they
+  busted and any warning signs, and the spots you still need to fill, kicker and defense included. Once your
   starters are set it suggests bench depth and points out shared bye weeks. Type part
   of each player's name in the search box as the picks are made, choose players under
   **Change a pick**, paste the list of picks, or let the page follow the draft on
   ESPN. Whether ESPN shares picks before a draft ends isn't tested yet, so try it
   in a mock draft first. At the end it sums up your team, and
   **Save this mock** adds it to `output/7_mock_drafts.csv`.
+
+Both modes have a player list you can search by name or NFL team, and switch between
+**Value**, **Last season** and **Risk**. **Compare players** puts up to four side by
+side, with their last three seasons.
+
+**Why the suggestions go by cost, not last year's stats:** at the same cost, last
+season's points, touches, targets and games missed didn't reliably tell good picks
+from bad in 2018-2025, so ADP already counts them. Warning signs did: rounds 1-12
+players with none busted 25% of the time, and those with four or more 57%. Letting
+them change the order drafted better teams in only 5 of 8 seasons, which could be
+luck, so they're shown for you to weigh.
 
 To practice, use **Live draft** with any season and slot. **Fill in picks** has the
 other teams draft as they really did in our league that year, up to your turn. Make
@@ -223,7 +237,7 @@ ESPN, public sites, nflverse
      output/*.csv
         |  read by
        app/            what you do in it goes to data/7_players_taken.json
-                       and output/7_mock_drafts.csv
+                       and output/7_mock_drafts.csv and 7_draft_plans.csv
 ```
 
 - **`scripts/`** are the steps you run. Each reads files, calls `fftools/`, prints a
@@ -284,7 +298,7 @@ change it through small functions that run before the page redraws.
 | `draft.py` | Your picks, the odds a player lasts, what waiting costs, who to take, and how other teams pick (the app) | `suggestions`, `fill_picks`, `fill_mock` |
 | `live_draft.py` | Reading picks during a draft, from ESPN, a pasted list or our past drafts (the app) | `espn_picks` |
 | `replay.py` | Plays a drafted league through a real season, week by week (the app) | `play` |
-| `mock_drafts.py` | Compares a mock's teams, and saves it to the CSV (the app) | `save_mock` |
+| `mock_drafts.py` | Compares a mock's teams, and saves mocks and plans to their CSVs (the app) | `save_mock`, `save_plan` |
 
 ### Making changes
 

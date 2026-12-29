@@ -380,3 +380,36 @@ match ours for them.
 | `value` | number | His points above a free pickup that season, 0 at worst, on the same scale |
 | `finish_rank` | number | His place at his position by points |
 | `bust` | true/false | True if he finished 12+ places below his cost at his position |
+
+### `output/7_mock_drafts.csv`
+
+One row per mock draft you saved from the app's live draft. Saving the same team again
+replaces its row. The columns from `wins` on are blank for a season that hasn't been
+played.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `saved_at` | date and time | When you saved it |
+| `owner`, `season`, `slot` | text, year, number | Whose mock it is, the draft's season and the draft slot |
+| `note` | text | Your note |
+| `players` | JSON list | Your team in draft order |
+| `expected_extra_points` | number | Extra points your starters are expected to bring, by what players at their cost have returned |
+| `expected_place` | number | Where that ranks among the 12 teams. Not a forecast: the suggestions aim for the same number |
+| `wins`, `losses`, `ties` | number | Your record with this team on our real schedule |
+| `points_for`, `points_against`, `points_per_week` | number | Regular season points, and your average a week |
+| `fair_wins` | number | Wins to expect from an average schedule |
+| `place`, `finish` | number, text | Regular season place, and how the playoffs ended |
+| `weeks_played` | number | The last week counted |
+| `real_draft_points_per_week`, `vs_real_draft` | number | The same for your real draft, and how much better this mock did |
+| `picks_marked_by_hand` | number | Other teams' picks you changed from what they really did |
+
+### `output/7_draft_plans.csv`
+
+One row per plan you saved from the app's planning screen. Saving the same plan again
+replaces its row.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `saved_at`, `owner`, `season`, `slot`, `note` | | As in `7_mock_drafts.csv` |
+| `players` | JSON list | Everyone on the plan, in round order, favorite first |
+| `round_1` to `round_14` | text | What you want in that round: positions, then players. Two picks in a row are planned together, so both rounds say the same |

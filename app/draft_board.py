@@ -1,7 +1,7 @@
 """Draft board: plan your draft, then use it live on draft day.
 
 Plan mode shows who is likely to be there at each of your picks, and keeps a list of
-who you want at each. Live mode shows who on that list is left, and names three
+who you want at each. Live mode shows who on that list is left, and names up to ten
 players to take, from the players really left and the spots you still need.
 Both ask one question: which position do you lose the most on by waiting?
 
@@ -43,6 +43,8 @@ from fftools.draft import (
     KICKER_DEFENSE,
     ROUNDS,
     SMALL_COST,
+    SUGGESTIONS,
+    TOP,
     best_left,
     chance_left,
     empty_spots,
@@ -67,7 +69,14 @@ from fftools.live_draft import (
     picks_from_league,
     picks_from_list,
 )
-from fftools.mock_drafts import lineup_values, mock_row, save_mock, season_columns
+from fftools.mock_drafts import (
+    lineup_values,
+    mock_row,
+    plan_row,
+    save_mock,
+    season_columns,
+)
+from fftools.mock_drafts import save_plan as export_plan
 from fftools.replay import Season, fair_wins, mock_rosters, play
 
 FIRST_LEAGUE_SEASON = 2022
@@ -87,8 +96,17 @@ WANTED = 6  # planned players to show at a pick
 MATCHES = 6  # players to choose from when a search fits several
 LAST_ROUNDS = 2  # when most teams take a kicker and a defense
 STILL_THERE = 0.05  # the plan's list hides players less likely than this to last
-# Columns the player list leaves out until you ask for them.
-MORE_COLUMNS = ["Bye", "Last year", "Best case", "Helps", "Busts"]
+COMPARED = 4  # players side by side at most
+RISKY = 4  # warning signs from which more than half busted
+# What the player list can show, besides who he is and when he goes.
+VIEWS = {
+    "Value": ["Projected", "Extra points", "Best case", "Tier", "Warning signs"],
+    "Last season": [
+        *["Games", "Points", "Points a game", "Finish"],
+        *["Touches a game", "Targets a game", "Target share"],
+    ],
+    "Risk": ["Busts", "Helps", "Signs", "Age", "Games", "Bye", "Warning signs"],
+}
 WHOLE, PERCENT = "%.0f", "%.0f%%"
 # What the columns about a player mean.
 PLAYER_COLUMNS = {
@@ -107,8 +125,35 @@ PLAYER_COLUMNS = {
     "Bye": st.column_config.NumberColumn(
         format="%d", help="The week his team doesn't play."
     ),
-    "Last year": st.column_config.NumberColumn(
-        format=WHOLE, help="Points he scored the season before. Blank for a rookie."
+    "Team": st.column_config.TextColumn(width=55, help="His NFL team."),
+    "Age": st.column_config.NumberColumn(
+        format=WHOLE, help="On September 1 of the season."
+    ),
+    "Games": st.column_config.NumberColumn(
+        format="%d", help="Games he played the season before. Blank for a rookie."
+    ),
+    "Points": st.column_config.NumberColumn(
+        format=WHOLE, help="PPR points he scored the season before."
+    ),
+    "Points a game": st.column_config.NumberColumn(
+        format="%.1f", help="The season before, for each game he played."
+    ),
+    "Finish": st.column_config.NumberColumn(
+        format="%d", help="His place at his position by points the season before."
+    ),
+    "Touches a game": st.column_config.NumberColumn(
+        format="%.1f", help="Carries and catches the season before."
+    ),
+    "Targets a game": st.column_config.NumberColumn(
+        format="%.1f", help="Passes thrown his way the season before."
+    ),
+    "Target share": st.column_config.NumberColumn(
+        format=PERCENT, help="His share of his team's passes the season before."
+    ),
+    "Signs": st.column_config.NumberColumn(
+        format="%d",
+        help="How many warning signs he has. In rounds 1-12 since 2018, players with "
+        "none busted 25% of the time, and those with four or more 57%.",
     ),
     "Extra points": st.column_config.NumberColumn(
         format=WHOLE,
@@ -142,8 +187,9 @@ FAIR_WINS = st.column_config.NumberColumn(
 
 
 @st.cache_data
-def load(stamps: tuple[float, float]) -> pd.DataFrame:
-    """Everyone on step 7's board, then every other player step 1 has.
+def load(stamps: tuple[float, ...]) -> pd.DataFrame:
+    """Everyone on step 7's board, then every other player step 1 has, and how each
+    did the season before.
 
     The others have no ADP, but somebody may still draft them. `stamps` reloads new
     files.
@@ -166,7 +212,48 @@ def load(stamps: tuple[float, float]) -> pd.DataFrame:
         ["season", "adp_rank", "projection", "player"],
         ascending=[True, True, False, True],
     )
-    return board.drop_duplicates(["season", "label"])
+    board = board.drop_duplicates(["season", "label"])
+    seasons = nfl_seasons(stamps[-1])
+    before = seasons[["season", "player_id", *LAST_SEASON]]
+    board = board.merge(
+        before.assign(season=before["season"] + 1),
+        how="left",
+        on=["season", "player_id"],
+    )
+    # The team he started the season with, or step 1's before it's been played.
+    team = seasons[["season", "player_id", "first_team"]]
+    board = board.merge(team, how="left", on=["season", "player_id"])
+    listed = pd.read_csv(paths.ADP_CSV).dropna(subset=["player_id"])
+    listed = listed.drop_duplicates(["season", "player_id"])
+    board = board.merge(
+        listed[["season", "player_id", "nfl_team"]].rename(
+            columns={"nfl_team": "_team"}
+        ),
+        how="left",
+        on=["season", "player_id"],
+    )
+    board["team"] = board["first_team"].fillna(board["_team"])
+    return board
+
+
+LAST_SEASON = ["games", "ppg", "place", "touches", "targets_game", "target_share"]
+
+
+@st.cache_data
+def nfl_seasons(stamp: float) -> pd.DataFrame:
+    """Each NFL player's seasons from step 6, with his numbers per game."""
+    seasons = pd.read_csv(paths.NFL_SEASONS_CSV).dropna(subset=["espn_id"])
+    seasons = seasons.sort_values("ppr_points", ascending=False)
+    seasons["place"] = seasons.groupby(["season", "position"])["ppr_points"].rank(
+        ascending=False, method="first"
+    )
+    seasons = seasons.drop_duplicates(["season", "espn_id"])
+    touches = seasons["carries"] + seasons["receptions"]
+    return seasons.assign(
+        player_id=seasons["espn_id"],
+        touches=touches / seasons["games"],
+        targets_game=seasons["targets"] / seasons["games"],
+    )
 
 
 @st.cache_data
@@ -581,6 +668,8 @@ def why(player: pd.Series, mine: pd.DataFrame, later: int | None) -> str:
 def facts(player: pd.Series) -> str:
     """A player's numbers in one line."""
     parts = []
+    if pd.notna(player["team"]):
+        parts.append(player["team"])
     if pd.notna(player["projection"]):
         parts.append(f"{points(player['projection'])} projected")
     if pd.notna(player["value_avg"]):
@@ -676,43 +765,111 @@ def plan_cards(
                     st.markdown(f"{odds_text(player, current, now)} at pick {now}")
 
 
+def numbers(player: pd.Series, current: int, later: int | None) -> list[tuple]:
+    """What the draft tools put beside a pick: value, upside, risk, and the odds he
+    lasts. Empty for kickers and defenses, which have no value."""
+    if pd.isna(player["value_avg"]):
+        return []
+    shown = [
+        ("Extra points", points(player["value_avg"])),
+        ("Best case", points(player["value_high"])),
+        ("Busts", f"{player['bust_rate']:.0%}"),
+    ]
+    if later is not None:
+        odds = chance_left(pd.Series([player["adp_rank"]]), current, later)[0]
+        shown.append((f"There at {later}", f"{odds:.0%}"))
+    return shown
+
+
+def caution(player: pd.Series, mine: pd.DataFrame) -> list[str]:
+    """What to watch with a player, or that there's nothing."""
+    lines = []
+    if clash := same_bye(player, mine):
+        lines.append(f":red[:material/event_busy: Same bye as {', '.join(clash)}]")
+    if pd.notna(player["warning_signs"]):
+        risky = player["red_flags"] >= RISKY
+        many = " More than half with this many busted." if risky else ""
+        lines.append(f":red[:material/warning: {player['warning_signs']}.{many}]")
+    elif pd.notna(player["value_avg"]):
+        lines.append(":green[:material/check: No warning signs]")
+    return lines
+
+
+def draft_button(player: pd.Series, season: int, now: int, first: bool) -> None:
+    st.button(
+        "Draft him",
+        key=f"draft_{player['label']}",
+        type="primary" if first else "secondary",
+        on_click=put,
+        args=(season, now, player["label"]),
+        width="stretch",
+    )
+
+
 def suggestion_cards(
     picks: pd.DataFrame,
     mine: pd.DataFrame,
     season: int,
+    current: int,
     now: int,
     later: int | None,
-    up: bool,
     planned: dict[str, int],
 ) -> None:
-    """The players to take, best first, with a button once it's your turn."""
-    for place, (col, (_, player)) in enumerate(zip(st.columns(3), picks.iterrows())):
+    """The players to take, best first: three cards and, on your turn, a list of more."""
+    up = now == current
+    on_plan = {
+        label: f":green[:material/bookmark: On your plan, round {number}]"
+        for label, number in planned.items()
+    }
+    for place, (col, (_, player)) in enumerate(
+        zip(st.columns(TOP), picks.head(TOP).iterrows())
+    ):
         with col.container(border=True, height="stretch"):
             st.markdown(
                 f"**{place + 1}. {player['player']}** {badge(player['position'])}"
             )
             st.caption(facts(player))
             if player["label"] in planned:
-                st.markdown(
-                    f":green[:material/bookmark: On your plan, round "
-                    f"{planned[player['label']]}]"
-                )
+                st.markdown(on_plan[player["label"]])
             st.markdown(why(player, mine, later))
-            if clash := same_bye(player, mine):
-                st.markdown(
-                    f":red[:material/event_busy: Same bye as {', '.join(clash)}]"
+            if shown := numbers(player, current, later):
+                st.html(
+                    '<div class="stats">'
+                    + "".join(
+                        f"<div><small>{name}</small><b>{value}</b></div>"
+                        for name, value in shown
+                    )
+                    + "</div>"
                 )
-            if pd.notna(player["warning_signs"]):
-                st.markdown(f":red[:material/warning: {player['warning_signs']}]")
+            for line in caution(player, mine):
+                st.markdown(line)
             if up:
-                st.button(
-                    "Draft him",
-                    key=f"draft_{player['label']}",
-                    type="primary" if place == 0 else "secondary",
-                    on_click=put,
-                    args=(season, now, player["label"]),
-                    width="stretch",
-                )
+                draft_button(player, season, now, first=place == 0)
+    if picks["value_avg"].notna().any():
+        st.caption(
+            "**Extra points**, **Best case** and **Busts** are how players at his cost "
+            "have done. Warning signs don't change the order, so weigh them yourself."
+        )
+    more = picks.iloc[TOP:]
+    if not up or more.empty:
+        return
+    with st.expander(f"{len(more)} more to consider", icon=":material/expand_more:"):
+        for place, (_, player) in enumerate(more.iterrows(), start=TOP + 1):
+            about, button = st.columns([5, 1], vertical_alignment="center")
+            shown = [f"{name} {value}" for name, value in numbers(player, now, later)]
+            lines = [
+                (
+                    f"**{place}. {player['player']}** {badge(player['position'])} "
+                    f":small[:gray[{facts(player)}]]"
+                ),
+                f":small[{' '.join([why(player, mine, later), *caution(player, mine)])}]",
+                *([f":small[:gray[{' · '.join(shown)}]]"] if shown else []),
+            ]
+            if player["label"] in planned:
+                lines.append(f":small[{on_plan[player['label']]}]")
+            about.markdown("  \n".join(lines))
+            with button:
+                draft_button(player, season, now, first=False)
 
 
 def pick_search(
@@ -1317,6 +1474,121 @@ def save_panel(row: dict, marked: int) -> None:
             )
 
 
+def plan_panel(plan: dict[str, dict], season: int, slot: int, count: int) -> None:
+    """Adds the plan to the CSV."""
+    file = paths.DRAFT_PLANS_CSV.relative_to(paths.ROOT)
+    with section(
+        "4. Save this plan",
+        f"Adds a row to {file}, which opens in Excel, so you can compare your plans.",
+    ):
+        groups = {
+            n: rounds for rounds in turns(snake_picks(slot)[:count]) for n in rounds
+        }
+        wants = [plan_entry(plan, groups[n]) for n in range(1, count + 1)]
+        box, button = st.columns([3, 1], vertical_alignment="bottom")
+        note = box.text_input(
+            "Note (optional)",
+            key="plan_note",
+            placeholder="What this plan tries, like: two receivers first",
+        )
+        empty = not any(any(want) for want in wants)
+        if button.button(
+            "Save this plan",
+            type="primary",
+            width="stretch",
+            disabled=empty,
+            help="Add a player or a position to a round first." if empty else None,
+        ):
+            saved_plans = export_plan(plan_row(me(), season, slot, wants), note)
+            st.success(
+                f"Saved. The file has {saved_plans} plan{'s' * (saved_plans > 1)}. "
+                "Saving the same plan again updates its row.",
+                icon=":material/check:",
+            )
+
+
+def compare(
+    everyone: pd.DataFrame, season: int, current: int, now: int, later: int | None
+) -> None:
+    """Players side by side: what to expect, then their last three seasons."""
+    listed = everyone[everyone["adp"].notna()].set_index("label", drop=False)
+    chosen = st.multiselect(
+        "Players to compare",
+        listed["label"],
+        max_selections=COMPARED,
+        key=f"compare_{season}",
+        placeholder=f"Type a name. Choose up to {COMPARED}",
+    )
+    if not chosen:
+        st.markdown("Choose players to see their value, risk and last three seasons.")
+        return
+    side = {}
+    for label in chosen:
+        player = listed.loc[label]
+        rows = {
+            "Team": player["team"],
+            "Age": f"{player['age']:.0f}",
+            "Usual pick": f"{player['adp']:.0f}",
+            "Projected points": f"{player['projection']:.0f}",
+            "Tier": f"{player['tier']:.0f}",
+            "Bye": f"{player['bye']:.0f}",
+        }
+        rows |= dict(numbers(player, current, later))
+        if now != current:
+            odds = chance_left(pd.Series([player["adp_rank"]]), current, now)[0]
+            rows[f"There at {now}"] = f"{odds:.0%}"
+        rows["Warning signs"] = player["warning_signs"]
+        side[label] = {
+            name: "–" if pd.isna(value) or value in ("nan", "<NA>") else str(value)
+            for name, value in rows.items()
+        }
+    table = pd.DataFrame(side)
+    st.dataframe(table, height=fit(len(table)))
+    seasons = nfl_seasons(paths.NFL_SEASONS_CSV.stat().st_mtime)
+    ids = listed.loc[chosen, ["player_id", "player"]].dropna()
+    past = seasons[seasons["season"].between(season - 3, season - 1)].merge(
+        ids, on="player_id"
+    )
+    if past.empty:
+        st.caption("None of them has played in the NFL yet.")
+        return
+    st.markdown("**Their last three seasons**")
+    past["order"] = past["player_id"].map(
+        {p: n for n, p in enumerate(ids["player_id"])}
+    )
+    past = past.sort_values(["order", "season"], ascending=[True, False])
+    table = pd.DataFrame(
+        {
+            "Player": past["player"],
+            "Season": past["season"],
+            "Team": past["team"],
+            "Games": past["games"],
+            "Points": past["ppr_points"],
+            "Points a game": past["ppg"],
+            "Finish": past["place"],
+            "Touches a game": past["touches"],
+            "Targets a game": past["targets_game"],
+            "Target share": past["target_share"] * 100,
+        }
+    )
+    plain = {
+        name: st.column_config.NumberColumn(format=style)
+        for name, style in {
+            **dict.fromkeys(["Season", "Games", "Finish"], "%d"),
+            **dict.fromkeys(["Points"], WHOLE),
+            **dict.fromkeys(
+                ["Points a game", "Touches a game", "Targets a game"], "%.1f"
+            ),
+            "Target share": PERCENT,
+        }.items()
+    }
+    st.dataframe(table, hide_index=True, height=fit(len(table)), column_config=plain)
+    st.caption(
+        "At the same cost, none of these past numbers reliably told good picks from bad since "
+        "2018: the usual pick already counts them. Use them to break a tie."
+    )
+
+
 def starts_by_player(
     starts: pd.DataFrame, full: list[str], ids: pd.Series
 ) -> pd.DataFrame:
@@ -1463,7 +1735,12 @@ if not paths.DRAFT_BOARD_CSV.exists():
     )
     st.stop()
 
-board = load((paths.DRAFT_BOARD_CSV.stat().st_mtime, paths.ADP_CSV.stat().st_mtime))
+board = load(
+    tuple(
+        file.stat().st_mtime
+        for file in (paths.DRAFT_BOARD_CSV, paths.ADP_CSV, paths.NFL_SEASONS_CSV)
+    )
+)
 
 seasons = sorted(board["season"].unique(), reverse=True)
 if "season" not in st.session_state:
@@ -1694,7 +1971,7 @@ if live:
             title = "Time for your kicker and defense"
             named = all_left[
                 all_left["position"].isin(kicker_defense) & all_left["adp"].notna()
-            ].head(3)
+            ].head(SUGGESTIONS)
         else:
             title = "Who to take" if up else f"Likely to be there at pick {now}"
             end = len(picks) * TEAMS + 1
@@ -1705,7 +1982,7 @@ if live:
             plan_cards(plan, all_left, mine, drafted, season, rounds, current, now)
             if plan:
                 st.markdown("**What the numbers suggest**")
-            suggestion_cards(named, mine, season, now, later, up, planned)
+            suggestion_cards(named, mine, season, current, now, later, planned)
         with section("Your team so far"):
             st.markdown(team_line(mine))
     with history, section("What's happened"):
@@ -1714,8 +1991,8 @@ if live:
     explore = section("Look deeper")
     with explore:
         positions = choose_positions(done)
-        player_list, second, wait = st.tabs(
-            ["All players", "Change a pick", "Wait or take?"]
+        player_list, versus, second, wait = st.tabs(
+            ["All players", "Compare players", "Change a pick", "Wait or take?"]
         )
     with second:
         pick_table(
@@ -1833,9 +2110,10 @@ else:
                 st.markdown(f"Remove your whole {season} plan?")
                 st.button("Yes, clear it", on_click=clear_plan, args=(season,))
     with section("3. Find players"):
-        player_list, whole, wait = st.tabs(
-            ["Players", "Your whole plan", "Wait or take?"]
+        player_list, versus, whole, wait = st.tabs(
+            ["Players", "Compare players", "Your whole plan", "Wait or take?"]
         )
+    plan_panel(plan, int(season), slot, len(picks))
     # --- The whole draft at a glance ----------------------------------------
     glance = whole_plan(everyone, picks, plan)
     glance_key = f"glance_{season}_{slot}"
@@ -1905,9 +2183,29 @@ with wait:
             },
         )
 
+with versus:
+    compare(everyone, int(season), current, now, later)
+
 # --- The players ------------------------------------------------------------
 with player_list:
     listed = all_left[all_left["adp"].notna()]
+    find, view_box = st.columns([1, 1], vertical_alignment="bottom")
+    find = find.text_input(
+        "Find a player",
+        key="find",
+        placeholder="Name or NFL team",
+        icon=":material/search:",
+    ).strip()
+    view = view_box.segmented_control(
+        "Numbers to show",
+        list(VIEWS),
+        key="view",
+        default="Value",
+        required=True,
+        help="**Value:** what he might return. **Last season:** how he was used and "
+        "what he scored. **Risk:** how often players like him flop, and why. Press a "
+        "column's name to sort by it.",
+    )
     if live:
         shown = listed[listed["position"].isin(positions)]
     else:
@@ -1920,19 +2218,33 @@ with player_list:
             listed["label"].isin(chosen)
             | (likely & at_position & ~listed["label"].isin(elsewhere))
         ]
+    if find:
+        named_so = listed["player"].str.contains(find, case=False, regex=False)
+        shown = listed[named_so | listed["team"].eq(find.upper())]
+        if shown.empty:
+            st.markdown("Nobody left by that name or team.")
     table = pd.DataFrame(
         {
             "Player": shown["player"],
             "Pos": shown["position"],
-            "Projected": shown["projection"],
+            "Team": shown["team"],
             "Usual pick": shown["adp"],
+            "Projected": shown["projection"],
             "Extra points": shown["value_avg"],
-            "Tier": shown["tier"],
-            "Bye": shown["bye"],
-            "Last year": shown["last_year_points"],
             "Best case": shown["value_high"],
-            "Helps": shown["useful_rate"] * 100,
+            "Tier": shown["tier"],
             "Busts": shown["bust_rate"] * 100,
+            "Helps": shown["useful_rate"] * 100,
+            "Signs": shown["red_flags"],
+            "Age": shown["age"],
+            "Games": shown["games"],
+            "Points": shown["last_year_points"],
+            "Points a game": shown["ppg"],
+            "Finish": shown["place"],
+            "Touches a game": shown["touches"],
+            "Targets a game": shown["targets_game"],
+            "Target share": shown["target_share"] * 100,
+            "Bye": shown["bye"],
             "Warning signs": shown["warning_signs"].fillna(""),
         }
     ).reset_index(drop=True)
@@ -1941,15 +2253,15 @@ with player_list:
         if pick is not None and pick != current:
             odds = chance_left(shown["adp_rank"], current, pick) * 100
             table.insert(
-                table.columns.get_loc("Extra points"), f"There at {pick}", odds.values
+                table.columns.get_loc("Projected"), f"There at {pick}", odds.values
             )
             columns[f"There at {pick}"] = st.column_config.NumberColumn(
                 format=PERCENT, help=f"Chance he's still there at pick {pick}."
             )
-    if not st.toggle(
-        "Show all columns", help="Adds " + ", ".join(MORE_COLUMNS).lower() + "."
-    ):
-        table = table.drop(columns=MORE_COLUMNS)
+    basics = table.columns[: table.columns.get_loc("Projected")]
+    if view == "Last season":  # it's the widest
+        basics = [name for name in basics if not name.startswith("There at")]
+    table = table[[*basics, *VIEWS[view]]]
     if live:
         if planned:
             rounds = shown["label"].map(planned)
@@ -1967,7 +2279,7 @@ with player_list:
             "It doesn't put him on your team.",
         )
         # A new key after every pick, so old ticks don't land on the wrong row.
-        key = f"list_{season}_{'-'.join(positions)}_{hash(tuple(drafted))}"
+        key = f"list_{season}_{hash((*positions, find, *drafted))}"
         st.data_editor(
             table.style.map(position_color, subset=["Pos"]),
             hide_index=True,
@@ -1982,7 +2294,9 @@ with player_list:
     else:
         table.insert(0, "Want", shown["label"].isin(chosen).values)
         columns["Want"] = st.column_config.CheckboxColumn(width="small")
-        key = f"want_{season}_{slot}_{hash((*rounds, *wanted_positions, *chosen))}"
+        key = (
+            f"want_{season}_{slot}_{hash((*rounds, *wanted_positions, find, *chosen))}"
+        )
         st.data_editor(
             table.style.map(position_color, subset=["Pos"]),
             hide_index=True,

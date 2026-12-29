@@ -1,19 +1,21 @@
-"""The running list of finished mock drafts, one row each, to compare them.
+"""The running lists of finished mock drafts and of draft plans, one row each.
 
-`players` holds the whole team in draft order as a JSON array. To get lists back:
+`players` holds the whole team, or everyone on the plan, in draft order as a JSON array. To get lists back:
 
     pd.read_csv(paths.MOCK_DRAFTS_CSV, converters={"players": json.loads})
 """
 
 import json
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 
 from fftools import paths
-from fftools.draft import POSITIONS, lineup_spots, team_picks
+from fftools.draft import POSITIONS, ROUNDS, lineup_spots, team_picks
 from fftools.replay import Season
 
+ROUND_COLUMNS = [f"round_{n}" for n in range(1, ROUNDS + 1)]
 SAME_TEAM = ["owner", "season", "slot", "players"]
 WHOLE_NUMBERS = [
     *["expected_extra_points", "expected_place"],
@@ -100,22 +102,63 @@ def save_mock(row: dict, note: str, marked: int) -> int:
     Saving the same team again replaces its row, so a new note or more weeks played
     don't count it twice.
     """
+    row = {**row, "picks_marked_by_hand": marked}
+    # Blank for a season that hasn't been played, so whole numbers need Int64.
+    whole = dict.fromkeys(WHOLE_NUMBERS, "Int64")
+    return _add_row(paths.MOCK_DRAFTS_CSV, row, note, SAME_TEAM, COLUMNS, whole)
+
+
+SAME_PLAN = ["owner", "season", "slot", "players", *ROUND_COLUMNS]
+PLAN_COLUMNS = [
+    *["saved_at", "owner", "season", "slot", "note", "players"],
+    *ROUND_COLUMNS,
+]
+
+
+def plan_row(
+    owner: str, season: int, slot: int, wants: list[tuple[list[str], list[str]]]
+) -> dict:
+    """One draft plan: everyone on it, and what you want in each round.
+
+    `wants` has the positions and the players, favorite first, for each round.
+    """
+    everyone = dict.fromkeys(name for _, players in wants for name in players)
+    rounds = [
+        ": ".join(filter(None, [" or ".join(positions), ", ".join(players)]))
+        for positions, players in wants
+    ]
+    return {
+        "owner": owner,
+        "season": season,
+        "slot": slot,
+        "players": json.dumps(list(everyone), ensure_ascii=False),
+        # Drafts before 2024 were a round shorter.
+        **dict.fromkeys(ROUND_COLUMNS, ""),
+        **dict(zip(ROUND_COLUMNS, rounds)),
+    }
+
+
+def save_plan(row: dict, note: str) -> int:
+    """Add a plan to the file and return how many it holds."""
+    return _add_row(paths.DRAFT_PLANS_CSV, row, note, SAME_PLAN, PLAN_COLUMNS, {})
+
+
+def _add_row(
+    file: Path, row: dict, note: str, same: list[str], columns: list[str], types: dict
+) -> int:
+    """Add a row to a file, in place of one with the same `same` columns."""
     row = {
         **row,
         "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "picks_marked_by_hand": marked,
         "note": note.strip() or None,
     }
     rows = [row]
-    if paths.MOCK_DRAFTS_CSV.exists():
-        old = pd.read_csv(paths.MOCK_DRAFTS_CSV)
-        same = (old[SAME_TEAM] == [row[name] for name in SAME_TEAM]).all(axis=1)
-        rows = [*old[~same].to_dict("records"), row]
-    # Blank for a season that hasn't been played, so whole numbers need Int64.
-    table = pd.DataFrame(rows, columns=COLUMNS).astype(
-        dict.fromkeys(WHOLE_NUMBERS, "Int64")
-    )
+    if file.exists():
+        old = pd.read_csv(file)
+        match = old[same].astype(object).fillna("") == [row[name] for name in same]
+        rows = [*old[~match.all(axis=1)].to_dict("records"), row]
+    table = pd.DataFrame(rows, columns=columns).astype(types)
     paths.OUTPUT_DIR.mkdir(exist_ok=True)
     # The mark at the start tells Excel the file is UTF-8.
-    table.to_csv(paths.MOCK_DRAFTS_CSV, index=False, encoding="utf-8-sig")
+    table.to_csv(file, index=False, encoding="utf-8-sig")
     return len(table)
