@@ -2,8 +2,8 @@
 
     uv run streamlit run app/main.py
 
-Look back reads the files steps 2-4 save, and Draft board step 7's, so run the
-steps first. Each page is its own file in app/, and shared.py holds what they share.
+The pages read the files the numbered scripts save, so run those first: the
+Instructions page says which. Each page is its own file in app/, and shared.py holds what they share.
 """
 
 import streamlit as st
@@ -19,6 +19,7 @@ page = st.navigation(
         st.Page("home.py", title="Home", icon=":material/home:", default=True),
         st.Page("look_back.py", title="Look back", icon=":material/history:"),
         st.Page("draft_board.py", title="Draft board", icon=":material/assignment:"),
+        st.Page("instructions.py", title="Instructions", icon=":material/terminal:"),
     ]
 )
 choose_person()

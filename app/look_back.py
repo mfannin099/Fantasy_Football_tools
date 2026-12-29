@@ -364,7 +364,8 @@ page_title(
 missing = [p for p in NEEDED if not p.exists()]
 if missing:
     st.error(
-        "Run steps 1-4 first. Missing: " + ", ".join(p.name for p in missing),
+        "Run scripts 1 to 4 first: see Instructions. Missing: "
+        + ", ".join(p.name for p in missing),
         icon=":material/error:",
     )
     st.stop()

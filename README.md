@@ -88,10 +88,19 @@ Or only those the draft board needs:
 for s in scripts/[167]_*.py; do uv run "$s" || break; done
 ```
 
-**When to rerun** (the app's Home page says this too):
+Or only those Look back needs:
+
+```bash
+for s in scripts/[1-4]_*.py; do uv run "$s" || break; done
+```
+
+Run everything the first time: step 6 also reads a file from step 2.
+
+**When to rerun** (the app's Instructions page says this too):
 
 | When | Run | What it gets you |
 |---|---|---|
+| During the season, whenever you like | Look back | The latest scores and standings |
 | December to July, before you mock the next season | Draft board | The latest early ADP |
 | Early January, once the season is over | Everything | Final results, and a board that has learned from them |
 | May, after the NFL Draft and schedule release | Draft board | Rookies and bye weeks |
@@ -107,7 +116,7 @@ Football Calculator has some.
 ## The app
 
 A local web page to look through the results. It reads the files the
-steps save, so run those first.
+steps save, so run those first: its **Instructions** page says which it needs.
 
 ```bash
 uv run streamlit run app/main.py
@@ -202,27 +211,86 @@ Fonts; without internet the app uses a plain one.
 The cookies work like a password, so never share or commit `.env`. If ESPN says
 access is denied, they've probably expired: copy fresh ones.
 
-## Layout
+## How the code works
+
+Scripts download the data and work things out, and the app shows the results:
+
+```
+ESPN, public sites, nflverse
+        |  downloaded by scripts 1, 2 and 6
+      data/*.csv
+        |  worked out by scripts 3, 4, 6 and 7
+     output/*.csv
+        |  read by
+       app/            what you do in it goes to data/7_players_taken.json
+                       and output/7_mock_drafts.csv
+```
+
+- **`scripts/`** are the steps you run. Each reads files, calls `fftools/`, prints a
+  summary and saves its own files. They hold little logic of their own, apart from the
+  reports steps 5 and 6 print.
+- **`fftools/`** does the work: downloading, scoring and the draft logic. Nothing in it
+  knows about the app.
+- **`app/`** is the Streamlit pages. They never download anything, except to follow a
+  live draft on ESPN.
+
+### Which files each script reads and makes
+
+| Script | Reads | Makes | Used by |
+|---|---|---|---|
+| `1_get_data.py` | ESPN, Fantasy Football Calculator, Sleeper | `1_league_drafts`, `1_league_player_points`, `1_adp_and_projections`, `1_weekly_points`, `1_board_snapshots` | every other script except 2, and the app |
+| `2_get_standings.py` | ESPN | `2_league_standings`, `2_league_matchups` | steps 4, 5 and 6, and the app |
+| `3_analyze_drafts.py` | step 1 | `3_draft_grades`, `3_draft_picks` | steps 4 and 5, Look back |
+| `4_league_tendencies.py` | steps 1, 2 and 3 | `4_team_drafts`, `4_owner_profiles` | Look back (`4_owner_profiles`) |
+| `5_winning_analysis.py` | steps 1, 2 and 3 | nothing: it prints | you |
+| `6_early_pick_busts.py` | steps 1 and 2, nflverse | `6_nfl_player_seasons`, `6_nfl_bye_weeks`, `6_early_pick_watch_list` | step 7 |
+| `7_build_draft_board.py` | steps 1 and 6 | `7_draft_board` | Draft board |
+
+So **Look back needs steps 1-4**, the **Draft board needs 1, 6 and 7**, and playing out
+a finished mock also needs 2. The app never needs step 5.
+
+### The app: `app/`
 
 | File | What it does |
 |---|---|
-| `scripts/` | The seven steps above, numbered in the order to run them |
-| `app/` | The app: `main.py` starts it, each page is its own file (`home.py`, `look_back.py`, `draft_board.py`), and `shared.py` holds the colors, wording and saved picks they share |
-| `fftools/league_data.py` | Our league's drafts, player points, standings and weekly scores (step 1 and 2) |
-| `fftools/adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) |
-| `fftools/lineup.py` | League rules, best lineup, and what a player is worth. Edit this if the rules change |
-| `fftools/grades.py` | Draft grades (step 3) |
-| `fftools/optimal.py` | The hindsight redraft (step 3) |
-| `fftools/tendencies.py` | Draft strategies and owner habits (step 4) |
-| `fftools/winning.py` | One row per team-season, all-play luck, schedule simulations (step 5) |
-| `fftools/stats.py` | Small-sample tests: rank correlation, shuffles, bootstrap, q-values (step 5) |
-| `fftools/busts.py` | The bust rule and the warning signs before a draft (steps 5 and 6) |
-| `fftools/nfl_history.py` | Each NFL player's age, games and usage by season, and bye weeks, from nflverse (step 6) |
-| `fftools/board.py` | The draft board: tiers, values and bust rates from similar players (step 7) |
-| `fftools/draft.py` | Your picks, the odds a player lasts, what waiting costs, and who to take (the app) |
-| `fftools/live_draft.py` | Reading picks during a draft, from ESPN, a pasted list or our past drafts (the app) |
-| `fftools/replay.py` | Plays a drafted league through a real season, week by week (the app) |
-| `fftools/paths.py` | Every file's name and folder |
+| `main.py` | Starts the app and lists its pages |
+| `home.py` | Home: where to go, what data you have, and what the words mean |
+| `look_back.py` | Look back: grades, picks, the league and owner habits |
+| `draft_board.py` | Draft board: planning, the live draft, mocks and playing out the season |
+| `instructions.py` | Instructions: which scripts to run, and when |
+| `shared.py` | What the pages share: colors, wording, panels, and saving each person's plan and picks |
+
+Streamlit runs a page from top to bottom on every click. So anything that has to last,
+like picks and plans, is saved to `data/7_players_taken.json` as you go, and buttons
+change it through small functions that run before the page redraws.
+
+### The shared code: `fftools/`
+
+| File | What it does | Start with |
+|---|---|---|
+| `paths.py` | Every file's name and folder | |
+| `lineup.py` | League rules, best lineup, and points above a free pickup. **Edit this if the rules change** | `above_replacement` |
+| `league_data.py` | Our league's drafts, player points, standings and weekly scores from ESPN (steps 1 and 2) | `connect` |
+| `adp_projections.py` | ADP and projections from public sites, matched to ESPN's players (step 1) | `season_adp_projections` |
+| `grades.py` | Draft grades (step 3) | `grade_teams` |
+| `optimal.py` | The hindsight redraft (step 3) | `optimal_drafts` |
+| `tendencies.py` | Draft strategies and owner habits (step 4) | `team_drafts`, `owner_profiles` |
+| `winning.py` | One row per team-season, all-play luck, schedule simulations (step 5) | `team_seasons` |
+| `stats.py` | Small-sample tests: rank correlation, shuffles, bootstrap, q-values (step 5) | |
+| `busts.py` | The bust rule and the warning signs before a draft (steps 5, 6 and 7) | `signs` |
+| `nfl_history.py` | Each NFL player's age, games and usage by season, and bye weeks, from nflverse (step 6) | `player_seasons` |
+| `board.py` | The draft board: tiers, values and bust rates from similar players (step 7) | `draft_board` |
+| `draft.py` | Your picks, the odds a player lasts, what waiting costs, who to take, and how other teams pick (the app) | `suggestions`, `fill_picks`, `fill_mock` |
+| `live_draft.py` | Reading picks during a draft, from ESPN, a pasted list or our past drafts (the app) | `espn_picks` |
+| `replay.py` | Plays a drafted league through a real season, week by week (the app) | `play` |
+| `mock_drafts.py` | Compares a mock's teams, and saves it to the CSV (the app) | `save_mock` |
+
+### Making changes
+
+- **A new file:** add its name to `paths.py`, starting with the number of the step that
+  makes it, and describe its columns in `docs/data-dictionary.md`.
+- **A new page:** add a file to `app/` and list it in `main.py`.
+- **Before committing:** `uvx ruff check .` and `uvx ruff format .`
 
 `data/` (raw downloads) and `output/` contain league members' names, so they're
 gitignored and must never be committed. Use Matt's name in any example.

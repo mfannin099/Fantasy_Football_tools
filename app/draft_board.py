@@ -1458,7 +1458,7 @@ UNPLAYED = """
 
 if not paths.DRAFT_BOARD_CSV.exists():
     st.error(
-        f"Run step 7 first. Missing: {paths.DRAFT_BOARD_CSV.name}",
+        f"Run scripts 1, 6 and 7 first: see Instructions. Missing: {paths.DRAFT_BOARD_CSV.name}",
         icon=":material/error:",
     )
     st.stop()
@@ -1557,7 +1557,7 @@ if "adp_source" in everyone and everyone["adp_source"].eq("Sleeper").any():
         f"**This is an early {season} board.** The ADP is Sleeper's so far, and the "
         f"{season} rookies join after the NFL Draft."
         + (f" No {' or '.join(missing)} yet." if missing else "")
-        + " **Home** says when to update it.",
+        + " **Instructions** says when to update it.",
         icon=":material/schedule:",
     )
 today = date.today()
@@ -1565,8 +1565,8 @@ if seasons[0] in set(drafts["season"]) and (
     today.month == 12 or today.year > seasons[0]
 ):
     st.info(
-        f"**Want to mock {seasons[0] + 1}?** Its board isn't here yet. **Home** has the "
-        "scripts to run, under Update your data.",
+        f"**Want to mock {seasons[0] + 1}?** Its board isn't here yet. **Instructions** "
+        "has the scripts to run.",
         icon=":material/download:",
     )
 # --- Where the draft stands -------------------------------------------------

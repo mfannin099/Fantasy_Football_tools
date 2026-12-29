@@ -163,6 +163,38 @@ def owners() -> list[str]:
     return _owners(paths.LEAGUE_DRAFTS_CSV.stat().st_mtime)
 
 
+def data_status() -> int:
+    """Says what the files hold now. Returns the season to draft next."""
+    today = pd.Timestamp.today()
+    coming = today.year + 1
+    if paths.DRAFT_BOARD_CSV.exists() and paths.MATCHUPS_CSV.exists():
+        board = pd.read_csv(paths.DRAFT_BOARD_CSV)
+        games = pd.read_csv(paths.MATCHUPS_CSV)
+        season, played = int(board["season"].max()), int(games["season"].max())
+        week = games.loc[games["season"] == played, "week"].max()
+        coming = season if season > played else played + 1
+        early = "adp_source" in board and (
+            board.loc[board["season"] == season, "adp_source"].eq("Sleeper").any()
+        )
+        updated = pd.Timestamp(paths.DRAFT_BOARD_CSV.stat().st_mtime, unit="s")
+        st.markdown(
+            f"**You have now:** the {season} draft board{' (early ADP)' if early else ''}"
+            f", updated {updated:%B} {updated.day}, and our league's games through week "
+            f"{week} of {played}."
+        )
+        if season <= played and (today.month == 12 or today.year > played):
+            st.info(
+                f"**There's no {coming} board yet.** Run the draft board scripts to mock it.",
+                icon=":material/download:",
+            )
+    else:
+        st.info(
+            "**Some of the app's files are missing.** Run every script once to make them.",
+            icon=":material/download:",
+        )
+    return coming
+
+
 def _file() -> dict:
     if not paths.TAKEN_JSON.exists():
         return {}
