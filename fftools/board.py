@@ -146,7 +146,8 @@ def _byes(board: pd.DataFrame, nfl: pd.DataFrame, byes: pd.DataFrame) -> pd.Seri
     started = started.set_index(["season", "espn_id"])["first_team"]
     keys = list(zip(board["season"], board["player_id"].astype(float)))
     team = pd.Series(started.reindex(keys).to_numpy(), index=board.index)
-    newest = board["season"] == board["season"].max()
+    # The newest with a schedule: a coming season joins the board before it has one.
+    newest = board["season"] == byes["season"].max()
     team = team.fillna(board["nfl_team"].where(newest))
     weeks = byes.set_index(["season", "nfl_team"])["bye"]
     off = weeks.reindex(list(zip(board["season"], team)))
@@ -161,6 +162,7 @@ COLUMNS = [
     "position",
     "bye",
     "adp",
+    "adp_source",
     "adp_rank",
     "round",
     "adp_pos_rank",

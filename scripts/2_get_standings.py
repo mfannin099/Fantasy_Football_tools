@@ -24,8 +24,11 @@ def main() -> None:
     seasons, weeks = [], []
     for year in sorted([*current.previousSeasons, current.year]):
         league = current if year == current.year else connect(year)
-        season = standings_df(league)
         matchups = matchups_df(league)
+        if matchups.empty:
+            print(f"  {year}: no games played yet")
+            continue
+        season = standings_df(league)
         status = "final" if season["season_over"].all() else "in progress"
         print(
             f"  {year}: {len(season)} teams, {matchups['week'].max()} weeks, {status}"

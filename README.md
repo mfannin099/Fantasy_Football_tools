@@ -66,7 +66,7 @@ open:
 | `data/2_league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |
 | `output/6_early_pick_watch_list.csv` | player likely to go in rounds 1-3 next draft | Age, last season's finish and games missed, and every warning sign |
 | `output/7_draft_board.csv` | player with ADP, per season | Cost, ESPN's rank, tier, what similar players returned, bust rate, warning signs and rookies, and how he did once the season is over |
-| `output/7_mock_drafts.csv` | mock draft you saved | Your players in draft order, how that season went, and how it compares to your real draft. Made by the app |
+| `output/7_mock_drafts.csv` | mock draft you saved | Your players in draft order and what to expect from them. If the season has been played, also how it went and how it compares to your real draft. Made by the app |
 | `data/2_league_matchups.csv` | team and week | Its score, its opponent and their score, and the result, playoffs included |
 
 The [data dictionary](docs/data-dictionary.md) describes every column of every
@@ -76,11 +76,33 @@ owner summaries, [docs/winning-analysis.md](docs/winning-analysis.md) the
 statistics behind step 5, and [docs/early-pick-busts.md](docs/early-pick-busts.md)
 the bust rule and warning signs in step 6. To join files, use `season` and `owner`: team names change.
 
-**When to rerun:** step 1 a few times in August and on draft morning, then
-steps 3 and 7: ESPN overwrites its preseason projections once games start, and
-each run before the season saves a dated copy of the board. All seven after the
-playoffs end, for final results. Steps 6 and 7 again once step 1 has the new
-season's ADP (late summer), for the full watch list and the new board.
+Or run them all, stopping if one fails:
+
+```bash
+for s in scripts/[1-7]_*.py; do uv run "$s" || break; done
+```
+
+Or only those the draft board needs:
+
+```bash
+for s in scripts/[167]_*.py; do uv run "$s" || break; done
+```
+
+**When to rerun** (the app's Home page says this too):
+
+| When | Run | What it gets you |
+|---|---|---|
+| December to July, before you mock the next season | Draft board | The latest early ADP |
+| Early January, once the season is over | Everything | Final results, and a board that has learned from them |
+| May, after the NFL Draft and schedule release | Draft board | Rookies and bye weeks |
+| August, weekly, and draft morning | Draft board | Final ADP and projections. ESPN overwrites its projections once games start, and each run before then saves a dated copy |
+| After our draft | Everything | Our real picks, to review and to practice against |
+
+When our league reopens on ESPN, set `ESPN_SEASON_YEAR` in `.env` to the new season.
+Not sooner: step 1 fails until it's open.
+
+Next season joins the board in December. Its ADP is Sleeper's until Fantasy
+Football Calculator has some.
 
 ## The app
 
@@ -133,7 +155,15 @@ your pick, then press it again. If you took someone's player, that team gets the
 best one left by ADP. **Start over** clears every pick for a fresh draft, and keeps
 your plan.
 
-Once you've made your last pick, the page **plays the season out**: your record,
+**A season we haven't drafted yet**, like 2027 before that August, has no real picks to
+copy. The other teams then follow ADP, straying from it about as much as our league
+does, and fill their lineups before their benches. Each **Start over** gives you a
+different draft. Press **Draft order** to say who picks where, or to shuffle it. The
+names only label the teams: nobody drafts by their own habits. There's no season to play
+yet either, so the page compares every team's starters by the extra points players at
+their cost have returned.
+
+Once you've made your last pick in a season we've played, the page **plays the season out**: your record,
 points a week and playoff finish, beside your real draft played the same way. Every
 team keeps the players it drafted, starts the ones ESPN projected highest before
 each week's games, and meets on our real schedule. The record depends partly on who

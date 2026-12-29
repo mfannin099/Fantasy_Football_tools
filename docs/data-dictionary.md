@@ -73,6 +73,7 @@ to learn from. **One row per player per season.**
 | `rotowire_points` | number | RotoWire's projected PPR points, from Sleeper. **2025 on only**: the older ones were updated during the season, so they show some of what happened. Kept as first saved once games start |
 | `actual_points` | number | Points in ESPN's public PPR game through week 17 (week 16 before 2021). Scored like our league for QB, RB, WR and TE |
 | `adp` | number | Average draft position (see **ADP**). Blank if he wasn't being drafted |
+| `adp_source` | text | Whose ADP it is: `Fantasy Football Calculator`, or `Sleeper` for a coming season the first has nothing for yet |
 | `adp_rank` | number | His place in ADP order (see **ADP rank**). Blank if no ADP |
 | `nfl_team` | text | His NFL team **on the day step 1 ran**, even for old seasons, so use it only for the newest one. Blank if no ADP |
 | `season_over` | true/false | True once the season's fantasy weeks are all played, so points are final |
@@ -356,6 +357,7 @@ match ours for them.
 | `player`, `position` | text | Player and ESPN position |
 | `bye` | number | His bye week, from the team he started the season with. Blank for past seasons if he didn't play, and for defenses |
 | `adp`, `adp_rank` | number | See **ADP** and **ADP rank** |
+| `adp_source` | text | As in `1_adp_and_projections.csv` |
 | `round` | number | The round his ADP rank falls in, in a 12-team draft |
 | `adp_pos_rank` | number | His place at his position by ADP: 6 = RB6. His **cost** |
 | `projected_points` | number | ESPN's preseason projection. Blank for 2023 and 2026 |

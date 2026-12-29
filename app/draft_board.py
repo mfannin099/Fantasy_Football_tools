@@ -10,7 +10,9 @@ to data/, so a refresh or a visit to another page doesn't lose them.
 """
 
 import html
+import random
 import time
+from datetime import date
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -32,6 +34,7 @@ from shared import (
     saved,
     section,
 )
+from shared import owners as everyone_ever
 
 from fftools import paths
 from fftools.board import TIER_GAP
@@ -43,6 +46,7 @@ from fftools.draft import (
     best_left,
     chance_left,
     empty_spots,
+    fill_mock,
     fill_picks,
     filled,
     lineup_spots,
@@ -63,7 +67,7 @@ from fftools.live_draft import (
     picks_from_league,
     picks_from_list,
 )
-from fftools.mock_drafts import mock_row, save_mock
+from fftools.mock_drafts import lineup_values, mock_row, save_mock, season_columns
 from fftools.replay import Season, fair_wins, mock_rosters, play
 
 FIRST_LEAGUE_SEASON = 2022
@@ -75,6 +79,7 @@ NAMES = {
 }
 ALL_NAMES = {**NAMES, "K": "Kicker", "D/ST": "Defense"}
 SYMBOLS = {"RB": "circle", "WR": "square", "QB": "triangle-up", "TE": "diamond"}
+NEW_MANAGER = "New manager"
 CHECK_ESPN = 10  # seconds between looks at ESPN's picks
 UNDO_STEPS = 20
 OLD_NOT_LISTED = "Kicker, defense or not listed"  # in picks saved before
@@ -331,7 +336,82 @@ def undo(season: int) -> None:
 def start_over(season: int) -> None:
     """Clear every pick, for a fresh draft."""
     set_picks(season, [])
+    # The other teams draft differently next time, if there's no real draft to copy.
+    seeds = saved().get("seeds", {})
+    save(seeds={**seeds, str(season): seeds.get(str(season), 0) + 1})
     st.session_state.pop("unknown", None)
+
+
+def fill(
+    season: int,
+    drafted: list[str],
+    real: dict[int, str],
+    players: pd.DataFrame,
+    until: int,
+) -> list[str]:
+    """Fill the empty picks: from our real draft, or a made-up one before there is."""
+    if real:
+        return fill_picks(drafted, real, players, until)
+    seed = saved().get("seeds", {}).get(str(season), 0)
+    return fill_mock(drafted, players, until, len(picks), season * 1000 + seed)
+
+
+def order_for(season: int, last: list[str]) -> list[str]:
+    """Who has each draft slot in a season we haven't drafted: the order you set, or
+    our last draft's. You always have the slot you chose."""
+    order = list(saved().get("orders", {}).get(str(season), last))
+    slot = st.session_state.get("next_slot", st.session_state["slot"])
+    if me() in order:
+        order[order.index(me())] = order[slot - 1]
+    order[slot - 1] = me()
+    return order
+
+
+def save_order(season: int, order: list[str]) -> None:
+    save(orders={**saved().get("orders", {}), str(season): order})
+    # Set in the dialog itself, the browser would put the old slot back.
+    st.session_state["next_slot"] = order.index(me()) + 1
+
+
+def set_manager(season: int, order: list[str], place: int, key: str) -> None:
+    """Give a slot to a manager, who swaps with whoever had it."""
+    order, chosen = list(order), st.session_state[key]
+    if chosen in order:
+        order[order.index(chosen)] = order[place]
+    order[place] = chosen
+    if me() in order:  # your own slot changes hands only by a swap
+        save_order(season, order)
+
+
+@st.dialog("Draft order", on_dismiss="rerun")
+def draft_order(season: int, last: list[str]) -> None:
+    """Who picks where, for a season we haven't drafted."""
+    order = order_for(season, last)
+    st.caption("Choosing a manager swaps the two. Your slot moves with your name.")
+    # In columns of six, read top to bottom.
+    for start, col in zip(range(0, TEAMS, 6), st.columns(2)):
+        for place in range(start, min(start + 6, TEAMS)):
+            taken = order[place]
+            key = f"order_{season}_{place}_{hash(tuple(order))}"
+            options = list(dict.fromkeys([*order, *everyone_ever(), NEW_MANAGER]))
+            col.selectbox(
+                f"Slot {place + 1}",
+                options,
+                index=options.index(taken),
+                key=key,
+                on_change=set_manager,
+                args=(season, order, place, key),
+            )
+    shuffled = random.sample(order, len(order))
+    with st.container(horizontal=True):
+        st.button(
+            "Shuffle",
+            icon=":material/shuffle:",
+            on_click=save_order,
+            args=(season, shuffled),
+        )
+        if st.button("Done", type="primary"):
+            st.rerun()
 
 
 def put(season: int, number: int, label: str) -> None:
@@ -813,7 +893,13 @@ def fill_buttons(
     """Fill the other teams' picks up to your next one, undo, and start over."""
     first, last = span
     which = f"pick {first}" if first == last else f"picks {first} to {last}"
-    source = f"our {season} draft" if real else "the usual order (ADP)"
+    how = (
+        f"from our {season} draft. If you already have the player a team really took, "
+        "it gets the best one left by ADP."
+        if real
+        else "by ADP, give or take as much as our league does. Each team fills its "
+        "lineup first. Start over for a different draft."
+    )
     with st.container(horizontal=True):
         if first <= last:
             st.button(
@@ -821,10 +907,9 @@ def fill_buttons(
                 icon=":material/fast_forward:",
                 type="primary",
                 on_click=lambda: set_picks(
-                    season, fill_picks(drafted, real, players, last + 1)
+                    season, fill(season, drafted, real, players, last + 1)
                 ),
-                help=f"Marks everyone up to your next pick, from {source}. If you already "
-                "have the player a team really took, it gets the best one left by ADP.",
+                help=f"Marks everyone up to your next pick, {how}",
             )
         st.button(
             "Undo",
@@ -1057,12 +1142,41 @@ def real_season(season: int) -> dict:
     }
 
 
+def strength(values: dict[int, float], slot: int, owners: dict[int, str]) -> None:
+    """How your starters compare with the other teams', by what they cost."""
+    table = pd.DataFrame(
+        {
+            "Team": [
+                "You" if s == slot else owners.get(s, f"Slot {s}") for s in values
+            ],
+            "Extra points": values.values(),
+        }
+    ).sort_values("Extra points", ascending=False)
+    table.insert(0, "Place", range(1, len(table) + 1))
+    place = table.loc[table["Team"] == "You", "Place"].iloc[0]
+    st.markdown(
+        f"**Your starters are worth about {values[slot]:.0f} extra points, number "
+        f"{place} of {len(values)}.**"
+    )
+    st.dataframe(
+        table,
+        hide_index=True,
+        height=fit(len(table)),
+        column_config={"Extra points": st.column_config.NumberColumn(format="%.0f")},
+    )
+    st.caption(
+        "Adds up what players at each starter's cost have returned. The "
+        "suggestions aim for this same number, so following them usually puts you first. "
+        "It doesn't mean you'd win. Kickers and defenses don't count."
+    )
+
+
 def season_result(
     season: int, full: list[str], everyone: pd.DataFrame, ours: pd.DataFrame, slot: int
 ) -> dict | None:
     """How your drafted team would have done, against your real draft.
 
-    Returns the mock's row for the CSV, or None if there's no season to play.
+    Returns the season's columns for the CSV, or None if there's no season to play.
     """
     needed = [paths.WEEKLY_POINTS_CSV, paths.MATCHUPS_CSV, paths.STANDINGS_CSV]
     if missing := [file.name for file in needed if not file.exists()]:
@@ -1071,9 +1185,10 @@ def season_result(
     if me() not in set(ours["owner"]):
         st.info(
             f"{me()} wasn't in the league in {season}, so there's no season to play out."
-            if len(ours)
-            else "This works once our league has drafted and played that season."
         )
+        return None
+    if season not in set(pd.read_csv(paths.MATCHUPS_CSV)["season"]):
+        st.info("Come back once the season starts, and rerun steps 1 and 2.")
         return None
     stamps = tuple(file.stat().st_mtime for file in needed[:2])
     ids = everyone.dropna(subset=["player_id"]).set_index("label")["player_id"]
@@ -1178,8 +1293,7 @@ def season_result(
         "team can fill a spot, it borrows the best undrafted player for that week. "
         f"Played through week {mock.starts['week'].max()}."
     )
-    team = [full[pick - 1] for pick in picks if pick <= len(full)]
-    return mock_row(me(), season, slot, team, mock, real)
+    return season_columns(me(), mock, real)
 
 
 def save_panel(row: dict, marked: int) -> None:
@@ -1332,6 +1446,16 @@ GUIDES = {
 """,
 }
 
+UNPLAYED = """
+**We haven't drafted {season} yet, so a mock works a little differently:**
+- **Order:** press **Draft order** on the left to say who picks where. The names are only
+  labels: nobody drafts by their own habits.
+- **Other teams** follow ADP, give or take as much as our league does, and fill their
+  lineup first. **Start over** gives you a different draft.
+- **At the end** there's no season to play, so you see how your starters compare with the
+  other teams'. You can still save the mock.
+"""
+
 if not paths.DRAFT_BOARD_CSV.exists():
     st.error(
         f"Run step 7 first. Missing: {paths.DRAFT_BOARD_CSV.name}",
@@ -1352,6 +1476,9 @@ if "mode" not in st.session_state:
 with st.sidebar:
     mode = st.radio("Mode", [PLAN, LIVE], key="mode", on_change=save_settings)
     season = st.selectbox("Season", seasons, key="season", on_change=change_season)
+    if "next_slot" in st.session_state:
+        st.session_state["slot"] = st.session_state.pop("next_slot")
+        save_settings()
     has_picks = any(
         st.session_state.get(f"picks_{season}", saved().get(str(season), []))
     )
@@ -1377,6 +1504,24 @@ with st.sidebar:
                 "Change it anyway",
                 on_click=lambda: st.session_state.update(slot_unlocked=True),
             )
+    drafts = pd.DataFrame(columns=["season", "round", "owner"])
+    if paths.LEAGUE_DRAFTS_CSV.exists():
+        drafts = league_drafts(paths.LEAGUE_DRAFTS_CSV.stat().st_mtime)
+    newest = drafts[
+        (drafts["season"] == drafts["season"].max()) & (drafts["round"] == 1)
+    ]
+    last_order = newest["owner"].tolist()
+    # Before our real draft, you can say who picks where.
+    makes_order = season not in set(drafts["season"]) and len(last_order) == TEAMS
+    if makes_order and st.button(
+        "Draft order",
+        icon=":material/format_list_numbered:",
+        disabled=locked,
+        help="Who has each slot. Locked once the draft has picks."
+        if locked
+        else "Who has each slot. Starts as our last draft's order.",
+    ):
+        draft_order(season, last_order)
 live = mode == LIVE
 everyone = board[board["season"] == season]
 # The ones the numbers cover: no kickers or defenses, and nobody without ADP.
@@ -1400,6 +1545,30 @@ with st.expander(
     icon=":material/help:",
 ):
     st.markdown(GUIDES[mode])
+    if makes_order:
+        st.markdown(UNPLAYED.format(season=season))
+if "adp_source" in everyone and everyone["adp_source"].eq("Sleeper").any():
+    missing = [
+        name
+        for name, column in [("projections", "projection"), ("bye weeks", "bye")]
+        if players[column].isna().all()
+    ]
+    st.info(
+        f"**This is an early {season} board.** The ADP is Sleeper's so far, and the "
+        f"{season} rookies join after the NFL Draft."
+        + (f" No {' or '.join(missing)} yet." if missing else "")
+        + " **Home** says when to update it.",
+        icon=":material/schedule:",
+    )
+today = date.today()
+if seasons[0] in set(drafts["season"]) and (
+    today.month == 12 or today.year > seasons[0]
+):
+    st.info(
+        f"**Want to mock {seasons[0] + 1}?** Its board isn't here yet. **Home** has the "
+        "scripts to run, under Update your data.",
+        icon=":material/download:",
+    )
 # --- Where the draft stands -------------------------------------------------
 mine = everyone.iloc[0:0]
 all_left = everyone
@@ -1465,9 +1634,10 @@ if live:
     left = players[~players["label"].isin(drafted)]
     all_left = everyone[~everyone["label"].isin(drafted)]
     real, owners, ours = {}, {}, pd.DataFrame(columns=["owner"])
-    if paths.LEAGUE_DRAFTS_CSV.exists():
-        ours = league_drafts(paths.LEAGUE_DRAFTS_CSV.stat().st_mtime)
-        ours = ours[ours["season"] == season]
+    if makes_order:
+        owners = dict(enumerate(order_for(season, last_order), start=1))
+    elif len(drafts):
+        ours = drafts[drafts["season"] == season]
         real = picks_from_league(ours, everyone)
         owners = dict(zip(ours["overall_pick"].head(TEAMS), ours["owner"]))
         # From another slot than your own, you swap places with its owner.
@@ -1484,11 +1654,17 @@ if not coming or left.empty:
     if len(mine):
         with section("Your team"):
             summary(mine)
-        with section(f"Your {season} season, played out"):
-            full = fill_picks(drafted, real, usual, len(picks) * TEAMS + 1)
-            row = season_result(int(season), full, everyone, ours, slot)
-        if row:
-            save_panel(row, len(changed_picks(drafted, real, picks)[0]))
+        full = fill(season, drafted, real, usual, len(picks) * TEAMS + 1)
+        values = lineup_values(full, everyone, len(picks))
+        team = [full[pick - 1] for pick in picks if pick <= len(full)]
+        row = mock_row(me(), int(season), slot, team, values)
+        with section("How your team stacks up"):
+            strength(values, slot, owners)
+        if real:
+            with section(f"Your {season} season, played out"):
+                result = season_result(int(season), full, everyone, ours, slot)
+            row |= result or {}
+        save_panel(row, len(changed_picks(drafted, real, picks)[0]))
     with section("What happened"):
         differences(season, drafted, real, picks)
         if st.button("Full board", icon=":material/grid_on:"):
@@ -1819,7 +1995,9 @@ with player_list:
             args=(season, rounds, key, shown["label"].tolist()),
         )
     source = (
-        "weren't saved"
+        "aren't out yet"
+        if players["projection"].isna().all() and makes_order
+        else "weren't saved"
         if players["projection"].isna().all()
         else "are RotoWire's"
         if players["projected_points"].isna().all()

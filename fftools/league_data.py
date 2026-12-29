@@ -203,4 +203,6 @@ def matchups_df(league: League) -> pd.DataFrame:
                     "result": "bye" if bye else outcome,
                 }
             )
+    if not rows:  # the season hasn't started
+        return pd.DataFrame()
     return pd.DataFrame(rows).sort_values(["week", "game", "owner"])

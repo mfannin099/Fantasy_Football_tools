@@ -6,13 +6,14 @@ Three public sources, none needing a login:
   - ESPN's standard PPR game: season projections and weekly points since 2018.
     For QB, RB, WR and TE it scores the same way our league does.
   - Sleeper: RotoWire's PPR season projections, to stand in for ESPN's when those
-    were overwritten.
+    were overwritten, and early ADP for a coming season the first two don't have yet.
 """
 
 import json
 import re
 from functools import cache
 
+import numpy as np
 import pandas as pd
 import requests
 from espn_api.football.constant import PRO_TEAM_MAP
@@ -30,6 +31,10 @@ SLEEPER_URL = "https://api.sleeper.app/projections/nfl/{year}"
 FIRST_ROTOWIRE_SEASON = 2025
 ESPN_POSITIONS = {1: "QB", 2: "RB", 3: "WR", 4: "TE", 5: "K", 16: "D/ST"}
 ADP_POSITIONS = {"PK": "K", "DEF": "D/ST"}
+# Sleeper lists a fullback, and a two-way player, by his other position.
+SLEEPER_POSITIONS = {"DEF": "D/ST", "FB": "RB", "DB": "WR"}
+EARLY_ADP_PLAYERS = 200  # about as many as Fantasy Football Calculator lists...
+EARLY_ADP_KICKERS = 20  # ...plus enough kickers and defenses for every team
 NFLVERSE_TEAMS = {"LAR": "LA", "JAC": "JAX", "WSH": "WAS"}  # where they differ
 
 # The two sites call some players different things.
@@ -88,6 +93,45 @@ def fetch_adp(year: int) -> pd.DataFrame:
     # His team today, even for an old season, so only the newest one can use it.
     players["nfl_team"] = players["team"].replace(NFLVERSE_TEAMS)
     return players[["key", "name", "position", "adp", "nfl_team"]]
+
+
+def fetch_early_adp(year: int) -> pd.DataFrame:
+    """Sleeper's PPR ADP, out months before Fantasy Football Calculator's.
+
+    Has the same columns as fetch_adp. For 2026 the two ranked players much alike
+    (a correlation of 0.94). Empty if Sleeper has none either.
+    """
+    response = requests.get(
+        SLEEPER_URL.format(year=year),
+        params={
+            "season_type": "regular",
+            "position[]": ["QB", "RB", "WR", "TE", "K", "DEF"],
+        },
+        timeout=60,
+    )
+    response.raise_for_status()
+    rows = []
+    for row in response.json():
+        adp = row["stats"].get("adp_ppr")
+        if not adp or adp >= 999:  # 999 means nobody drafts him
+            continue
+        player, team = row["player"], row["team"] or ""
+        position = SLEEPER_POSITIONS.get(player["position"], player["position"])
+        name = f"{player['first_name']} {player['last_name']}"
+        rows.append(
+            {
+                "key": defense_key(team) if position == "D/ST" else name_key(name),
+                "name": name,
+                "position": position,
+                "adp": adp,
+                "nfl_team": NFLVERSE_TEAMS.get(team, team),
+            }
+        )
+    players = pd.DataFrame(rows, columns=["key", "name", "position", "adp", "nfl_team"])
+    players = players.sort_values("adp").drop_duplicates(["key", "position"])
+    last = players["position"].isin(["K", "D/ST"])
+    spare = last & (players.groupby("position").cumcount() < EARLY_ADP_KICKERS)
+    return players[(np.arange(len(players)) < EARLY_ADP_PLAYERS) | spare]
 
 
 @cache
@@ -222,20 +266,29 @@ def season_adp_projections(
 ) -> pd.DataFrame:
     """One row per player: ADP, projected points and actual points.
 
-    Empty if the season isn't open yet. If ESPN has overwritten its preseason
+    Empty if nobody has ADP for the season yet. A coming season can come before
+    ESPN opens it: then the players are last season's, with nothing projected. If ESPN has overwritten its preseason
     projections, the ones in `saved` (an earlier copy of this table) are used,
     and if there are none they're left blank. RotoWire's are likewise kept from
     `saved` once games have started, so a later update can't change them.
     """
     espn = fetch_espn(year)
-    adp = fetch_adp(year)
-    if espn.empty or adp.empty:
+    adp, source = fetch_adp(year), "Fantasy Football Calculator"
+    if adp.empty:
+        adp, source = fetch_early_adp(year), "Sleeper"
+    if adp.empty:
         return pd.DataFrame()
+    unopened = espn.empty
+    if unopened:
+        espn = fetch_espn(year - 1)
     # Two players can share a name; the better-scoring one is who got drafted.
     espn = espn.sort_values("actual_points", ascending=False).drop_duplicates(
         ["key", "position"]
     )
+    if unopened:
+        espn = espn.assign(projected_points=np.nan, actual_points=0.0, weeks=0)
     season = espn.merge(adp, on=["key", "position"], how="outer")
+    season["adp_source"] = source
     season["player"] = season["player"].fillna(season["name"])
     # The rank, not the ADP itself, is what compares with a pick number: ADPs are
     # averages, so they bunch up, and nobody's is exactly 1. Ties share a rank.

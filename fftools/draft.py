@@ -34,7 +34,7 @@ def fill_picks(
 
     `picks` has a label for each pick from pick 1, "" where nobody is marked yet, and
     `real` a label by pick number. If that player is gone, because you took him, the
-    pick goes to the best one left by ADP. With no real draft, every pick does.
+    pick goes to the best one left by ADP. With no real draft, use `fill_mock`.
     """
     picks = [*picks, *[""] * (until - 1 - len(picks))]
     gone = set(picks)
@@ -99,13 +99,18 @@ def pick_to_wait_for(picks: list[int], now: int) -> int | None:
     return next((pick for pick in picks if pick > now + 1), None)
 
 
+def _spread(adp_rank):
+    """How far from his ADP rank a player usually goes."""
+    return np.minimum(1 + 0.2 * adp_rank, 20)
+
+
 def chance_left(adp_rank: pd.Series, now: int, later: int) -> pd.Series:
     """Chance each player still there at pick `now` is there at pick `later`.
 
     When a player goes is spread around his ADP rank by about 1 pick at the
     top of the draft and 20 from pick 95 on, measured on our 2022-2026 drafts.
     """
-    spread = np.minimum(1 + 0.2 * adp_rank, 20)
+    spread = _spread(adp_rank)
     # Logs, because a player who has fallen a long way has tiny odds at both.
     gone_by = [norm.logsf((pick - 0.5 - adp_rank) / spread) for pick in (now, later)]
     return pd.Series(np.exp(gone_by[1] - gone_by[0]), index=adp_rank.index)
@@ -218,3 +223,60 @@ def suggestions(
     ranked = ranked.sort_values(order, ascending=False)
     ranked = ranked[ranked.groupby("position").cumcount() < SAME_POSITION]
     return ranked.head(SUGGESTIONS)
+
+
+def fill_mock(
+    picks: list[str], players: pd.DataFrame, until: int, rounds: int, seed: int
+) -> list[str]:
+    """Fill the empty picks before pick `until` when there's no real draft to copy.
+
+    Teams follow ADP, strayed from by as much as our league does (see `chance_left`),
+    so each `seed` is a different draft. A team doesn't take a second QB or TE before
+    its other starters, or a third at all, and leaves room for a full lineup.
+    """
+    picks = [*picks, *[""] * (until - 1 - len(picks))]
+    ranks = players["adp_rank"].to_numpy()
+    strayed = ranks + np.random.default_rng(seed).normal(0, _spread(ranks))
+    order = players.assign(strayed=strayed).sort_values("strayed")
+    order = list(zip(order["label"], order["position"]))
+    position_of = dict(zip(players["label"], players["position"]))
+    gone = set(picks)
+    teams = team_picks(rounds)
+    team_of = {pick: team for team in teams for pick in team}
+    for index in range(until - 1):
+        if picks[index]:
+            continue
+        theirs = team_of[index + 1]
+        have = [picks[n - 1] for n in theirs if n <= len(picks) and picks[n - 1]]
+        have = pd.DataFrame(
+            {"player": have, "position": [position_of.get(label) for label in have]}
+        )
+        empty, late = empty_spots(have)
+        turns_left = len(theirs) - len(have)
+        counts = have["position"].value_counts()
+        blocked = {p for p in KICKER_DEFENSE if counts.get(p, 0)}
+        for position in ("QB", "TE"):
+            count = counts.get(position, 0)
+            if count >= 2 or (count and empty):
+                blocked.add(position)
+        needed = {*empty, *late}
+        if "FLEX" in needed:
+            needed |= set(FLEX_POSITIONS)
+        only = needed if turns_left <= len(empty) + len(late) else None
+        free = [(label, p) for label, p in order if label not in gone]
+        label = next(
+            (
+                label
+                for label, p in free
+                if p not in blocked and (only is None or p in only)
+            ),
+            free[0][0] if free else "",
+        )
+        picks[index] = label
+        gone.add(label)
+    return picks
+
+
+def team_picks(rounds: int) -> list[list[int]]:
+    """Each draft slot's overall picks, slot 1 first."""
+    return [snake_picks(slot)[:rounds] for slot in range(1, TEAMS + 1)]

@@ -9,8 +9,9 @@
   data/1_board_snapshots.csv        a dated copy of the coming season's ADP and
                                     projections, added each run before it starts
 
-docs/data-dictionary.md explains every column. Run it a few times in August
-and on draft morning: ESPN overwrites its preseason projections once games
+docs/data-dictionary.md explains every column. From December it also gets next
+season: Sleeper's early ADP until Fantasy Football Calculator has some. Run it a
+few times in August and on draft morning: ESPN overwrites its preseason projections once games
 start, and the dated copies keep the board as it stood on draft day.
 
     uv run scripts/1_get_data.py    # under a minute
@@ -54,14 +55,18 @@ def get_league() -> None:
 def get_adp_projections() -> None:
     saved = pd.read_csv(ADP_CSV) if ADP_CSV.exists() else None
     seasons = []
-    for year in range(FIRST_SEASON, date.today().year + 1):
+    today = date.today()
+    # Next season joins in December, once this one's drafts are long over.
+    newest = today.year + (today.month == 12)
+    for year in range(FIRST_SEASON, newest + 1):
         season = season_adp_projections(year, saved)
         if season.empty:
             print(f"  {year}: not published yet")
             continue
         projected = "yes" if season["projected_points"].notna().any() else "NO"
         print(
-            f"  {year}: {season['adp'].count()} players with ADP, "
+            f"  {year}: {season['adp'].count()} players with ADP "
+            f"({season['adp_source'].iloc[0]}), "
             f"preseason projections: {projected}"
         )
         seasons.append(season)
