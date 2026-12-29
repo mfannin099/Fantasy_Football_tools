@@ -16,6 +16,7 @@ import time
 from datetime import date
 
 import pandas as pd
+import play_out
 import plotly.graph_objects as go
 import requests
 import streamlit as st
@@ -2067,6 +2068,18 @@ if live:
             if plan:
                 st.markdown("**What the numbers suggest**")
             suggestion_cards(named, mine, season, current, now, later, planned)
+            if up and number <= play_out.LAST_ROUND:
+                hoped = plan_entry(plan, rounds)[1]
+                hoped = [label for label in hoped if label in set(left["label"])]
+                first = [*named["label"].head(TOP), *hoped, *named["label"]]
+                play_out.show(
+                    int(season),
+                    drafted[: current - 1],
+                    list(dict.fromkeys(first)),
+                    slot,
+                    len(picks),
+                    plan,
+                )
     with history:
         with section("Your team so far"):
             st.html(team_line(mine))

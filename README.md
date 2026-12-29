@@ -177,6 +177,15 @@ Both modes have a player list you can search by name or NFL team, and switch bet
 **Value**, **Last season** and **Risk**. **Compare players** puts up to four side by
 side, with their last three seasons.
 
+**Play it out**, under the suggestions in rounds 1-8, tries up to five players at your
+pick, including any on your plan. For each, it finishes the draft 200 times and plays 10
+seasons with every team, giving each player the real weeks of a past player who cost
+about the same. It shows the points a week your starters average, a bad and a great
+season, and what you usually take next. It leaves out trades, pickups that last, kickers
+and defenses. Treat it as a second opinion: on our 2022-2026 drafts, from every slot, it
+did about a point a week better than the top suggestion, but no better than drafting
+straight by ADP.
+
 **Why the suggestions go by cost, not last year's stats:** at the same cost, last
 season's points, touches, targets and games missed didn't reliably tell good picks
 from bad in 2018-2025, so ADP already counts them. Warning signs did: rounds 1-12
@@ -284,6 +293,7 @@ a finished mock also needs 2. The app never needs step 5.
 | `main.py` | Starts the app and lists its pages |
 | `home.py` | Home: where to go, what data you have, and what the words mean |
 | `look_back.py` | Look back: grades, picks, the league and owner habits |
+| `play_out.py` | The live draft's Play it out table |
 | `season_moves.py` | Look back's After the draft tab |
 | `draft_board.py` | Draft board: planning, the live draft, mocks and playing out the season |
 | `instructions.py` | Instructions: which scripts to run, and when |
@@ -312,6 +322,7 @@ change it through small functions that run before the page redraws.
 | `nfl_history.py` | Each NFL player's age, games and usage by season, and bye weeks, from nflverse (step 6) | `player_seasons` |
 | `board.py` | The draft board: tiers, values and bust rates from similar players (step 7) | `draft_board` |
 | `draft.py` | Your picks, the odds a player lasts, what waiting costs, who to take, and how other teams pick (the app) | `suggestions`, `fill_picks`, `fill_mock` |
+| `simulate.py` | Finishes a draft and plays seasons many times, to compare picks (the app) | `try_picks` |
 | `live_draft.py` | Reading picks during a draft, from ESPN, a pasted list or our past drafts (the app) | `espn_picks` |
 | `replay.py` | Plays a drafted league through a real season, week by week (the app) | `play` |
 | `after_draft.py` | Who was traded, picked up and dropped, and the points it made or cost (step 8, the app) | `split_season` |
