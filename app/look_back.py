@@ -1,7 +1,7 @@
 """Look back: how every draft went, and where seasons were won.
 
-Reads steps 2-4: standings from step 2, grades and picks from step 3, owner
-habits from step 4.
+Reads steps 1-4: drafts and weekly points from step 1, games and standings from
+step 2, grades and picks from step 3, owner habits from step 4.
 
 Every pick is judged by its extra points: what he scored above a free pickup at
 his position, against what a pick at that spot is expected to return. That makes
@@ -32,17 +32,28 @@ from shared import (
 )
 
 from fftools import paths
+from fftools.replay import play
 
 EARLY = "Rounds 1-3"  # step 5: value gained in these rounds goes with winning
 # Stages of the draft, the same as step 5's: name -> first and last round.
 STAGES = {"Rounds 1-3": (1, 3), "Rounds 4-7": (4, 7), "Rounds 8+": (8, 99)}
 MIN_SEASONS = 2  # to be ranked among owners, as in step 4's profiles
+MIN_PICKS = 10  # at a position, before saying an owner is good or bad at it
+POSITIONS = {
+    "RB": "Running back",
+    "WR": "Wide receiver",
+    "QB": "Quarterback",
+    "TE": "Tight end",
+}
+HALL = 5  # best and worst picks to show
 NEEDED = [
     paths.LEAGUE_DRAFTS_CSV,
     paths.GRADES_CSV,
     paths.PICKS_CSV,
     paths.STANDINGS_CSV,
     paths.PROFILES_CSV,
+    paths.WEEKLY_POINTS_CSV,
+    paths.MATCHUPS_CSV,
 ]
 
 
@@ -70,6 +81,38 @@ def load(stamps: tuple[float, ...]) -> dict[str, pd.DataFrame]:
         "standings": pd.read_csv(paths.STANDINGS_CSV),
         "profiles": pd.read_csv(paths.PROFILES_CSV),
     }
+
+
+@st.cache_data(show_spinner="Playing out every draft...")
+def draft_alone(stamps: tuple[float, ...]) -> pd.DataFrame:
+    """Every regular-season game: what the team scored, and what the players it
+    drafted would have, with no trades and no lasting pickups."""
+    drafts = pd.read_csv(paths.LEAGUE_DRAFTS_CSV)
+    weekly = pd.read_csv(paths.WEEKLY_POINTS_CSV)
+    games = pd.read_csv(paths.MATCHUPS_CSV)
+    games = games[games["game"] == "regular"]
+    seasons = []
+    for season, real in games.groupby("season"):
+        drafted = drafts[drafts["season"] == season]
+        rosters = drafted.groupby("owner")["player_id"].apply(list).to_dict()
+        played = play(rosters, weekly[weekly["season"] == season], real).games
+        alone = played.rename(columns={"points": "drafted"})
+        seasons.append(
+            real.merge(alone[["week", "owner", "drafted"]], on=["week", "owner"])
+        )
+    return pd.concat(seasons, ignore_index=True)
+
+
+def after_the_draft(games: pd.DataFrame) -> pd.DataFrame:
+    """Points a week each season from the drafted team alone and in real life, what
+    came after the draft, and where that ranked."""
+    weekly = games.groupby(["season", "owner"])[["drafted", "points"]].mean()
+    weekly["after"] = weekly["points"] - weekly["drafted"]
+    ranks = weekly.groupby("season")
+    weekly["after_place"] = ranks["after"].rank(ascending=False, method="min")
+    weekly["drafted_place"] = ranks["drafted"].rank(ascending=False, method="min")
+    weekly["points_place"] = ranks["points"].rank(ascending=False, method="min")
+    return weekly.reset_index()
 
 
 def vs_season_average(values: pd.Series, seasons: pd.Series) -> pd.Series:
@@ -272,6 +315,41 @@ def picks_chart(mine: pd.DataFrame) -> go.Figure:
     return fig
 
 
+def weekly_chart(games: pd.DataFrame) -> go.Figure:
+    """One team's real points each week against its draft's, left alone."""
+    fig = go.Figure()
+    for column, name, color in [
+        ("drafted", "The draft, left alone", COLORS["rest"]),
+        ("points", "Really scored", COLORS["you"]),
+    ]:
+        fig.add_scatter(
+            x=games["week"],
+            y=games[column],
+            mode="lines+markers",
+            name=name,
+            line={"color": color, "width": 2},
+            marker={"size": 8},
+            customdata=games[["opponent", "opponent_points", "result"]],
+            hovertemplate=(
+                "%{y:.0f} points"
+                + (
+                    " (%{customdata[2]} against %{customdata[0]}, %{customdata[1]:.0f})"
+                    if column == "points"
+                    else ""
+                )
+            ),
+        )
+    fig.update_layout(
+        height=340,
+        hovermode="x unified",
+        margin={"t": 40, "b": 10, "l": 10, "r": 10},
+        legend={"orientation": "h", "y": 1.12, "x": 0},
+        xaxis={"title": "Week", "dtick": 1, "showgrid": False},
+        yaxis_title="Points",
+    )
+    return fig
+
+
 def number(style: str, explain: str) -> dict:
     """A number column: how it looks, and what it means when you point at it."""
     return st.column_config.NumberColumn(format=style, help=explain)
@@ -314,6 +392,11 @@ SEASON_COLUMNS = {
         "a ceiling: everyone drafts better, so a great real draft can beat it.",
     ),
     "Record": text("Wins and losses in the regular season."),
+    "After the draft": number(
+        "%+.1f",
+        "Points a week the team really scored, minus what the players it drafted would "
+        "have on their own. Trades, pickups and lineup choices.",
+    ),
     "Playoffs": st.column_config.CheckboxColumn(help="Made the playoffs."),
     "Final place": number("%d", "1 is the champion. Blank until the season is over."),
 }
@@ -352,27 +435,84 @@ def stage_takeaway(averages: pd.DataFrame, owner: str) -> str:
     )
 
 
+def pick_card(pick: pd.Series, about: str) -> str:
+    """One pick as HTML: who he was, and how he did against what was expected."""
+    gain = pick["result_gain"]
+    return (
+        f'<div class="prow">{face(pick["player_id"], None, pick["position"])}'
+        f'<div class="grow"><div class="meta">{html.escape(about)}</div>'
+        f'<b class="name">{html.escape(pick["player"])}</b>'
+        f"{position_tag(pick['position'])}"
+        f'<div class="meta">Expected {pick["pick_value"]:.0f} extra points, '
+        f"returned {pick['value']:.0f}</div></div>"
+        f'<div class="delta" style="color:{GOOD if gain > 0 else BAD}">'
+        f"{gain:+.0f}</div></div>"
+    )
+
+
 def pick_example(mine: pd.DataFrame) -> str:
-    """The best and worst pick of a draft as HTML, worked through."""
-    cards = ""
-    for name, row in [
-        ("Best pick", mine["result_gain"].idxmax()),
-        ("Worst pick", mine["result_gain"].idxmin()),
+    """The best and worst pick of a draft as HTML."""
+    best = mine.loc[mine["result_gain"].idxmax()]
+    worst = mine.loc[mine["result_gain"].idxmin()]
+    return (
+        '<div class="duo">'
+        + pick_card(best, f"Best pick, number {best['overall_pick']}")
+        + pick_card(worst, f"Worst pick, number {worst['overall_pick']}")
+        + "</div>"
+    )
+
+
+def hall(picks: pd.DataFrame, name_owner: bool) -> str:
+    """The best and worst picks of every draft as HTML, in two columns."""
+    columns = ""
+    for title, rows in [
+        ("Best", picks.nlargest(HALL, "result_gain")),
+        ("Worst", picks.nsmallest(HALL, "result_gain")),
     ]:
-        pick = mine.loc[row]
-        gain = pick["result_gain"]
-        cards += (
-            f'<div class="prow">{face(pick["player_id"], None, pick["position"])}'
-            f'<div class="grow"><div class="meta">{name}, number '
-            f"{pick['overall_pick']}</div>"
-            f'<b class="name">{html.escape(pick["player"])}</b>'
-            f"{position_tag(pick['position'])}"
-            f'<div class="meta">Expected {pick["pick_value"]:.0f} extra points, '
-            f"returned {pick['value']:.0f}</div></div>"
-            f'<div class="delta" style="color:{GOOD if gain > 0 else BAD}">'
-            f"{gain:+.0f}</div></div>"
+        cards = "".join(
+            pick_card(
+                pick,
+                f"{pick['season']}, pick {pick['overall_pick']}"
+                + (f", {pick['owner']}" if name_owner else ""),
+            )
+            for _, pick in rows.iterrows()
         )
-    return f'<div class="duo">{cards}</div>'
+        columns += f'<div class="hall"><b>{title}</b>{cards}</div>'
+    return f'<div class="duo">{columns}</div>'
+
+
+def by_position(picks: pd.DataFrame, owner: str) -> pd.DataFrame:
+    """An owner's picks at each position beside everyone else's, best first."""
+    rows = []
+    for position in POSITIONS:
+        group = picks[picks["position"] == position]
+        mine, others = group[group["owner"] == owner], group[group["owner"] != owner]
+        if len(mine):
+            rows.append(
+                {
+                    "Pos": position,
+                    "Picks": len(mine),
+                    "Paid off": mine["beat_pick"].mean() * 100,
+                    "Others paid off": others["beat_pick"].mean() * 100,
+                    "Beat expected by": mine["result_gain"].mean(),
+                    "Others beat it by": others["result_gain"].mean(),
+                }
+            )
+    return pd.DataFrame(rows).sort_values("Beat expected by", ascending=False)
+
+
+def position_takeaway(table: pd.DataFrame, owner: str) -> str:
+    """Where an owner has done best and worst, from positions with enough picks."""
+    sure = table[table["Picks"] >= MIN_PICKS]
+    if sure.empty:
+        return f"{owner} hasn't made {MIN_PICKS} picks at any position yet."
+    shown = [sure.iloc[0], sure.iloc[-1]][: min(len(sure), 2)]
+    return "  \n".join(
+        f"**{POSITIONS[row['Pos']]}s:** {row['Paid off'] * row['Picks'] / 100:.0f} of "
+        f"{row['Picks']} paid off ({row['Paid off']:.0f}%, against "
+        f"{row['Others paid off']:.0f}% for everyone else)."
+        for row in shown
+    )
 
 
 page_title(
@@ -390,8 +530,13 @@ if missing:
     )
     st.stop()
 
-files = load(tuple(p.stat().st_mtime for p in NEEDED))
-teams = team_seasons(files)
+stamps = tuple(p.stat().st_mtime for p in NEEDED)
+files = load(stamps)
+games = draft_alone(stamps)
+after = after_the_draft(games)
+teams = team_seasons(files).merge(
+    after[["season", "owner", "after"]], on=["season", "owner"], how="left"
+)
 
 owners = sorted(teams["owner"].dropna().unique(), key=str.lower)
 seasons = sorted(teams["season"].unique(), reverse=True)
@@ -473,7 +618,8 @@ with overview:
         )
         st.caption(
             "Players drafted ranked well above Points scored? The difference came after "
-            "the draft: waivers, trades, injuries and who started."
+            "the draft: waivers, trades, injuries and who started. **One season** shows "
+            "how much."
         )
 
     # --- Where the owner gains and loses ------------------------------------
@@ -501,12 +647,70 @@ with overview:
         else:
             st.info(f"{owner} has only one season, too few to compare.")
 
+    # --- Position by position ------------------------------------------------
+    with section("Results by position"):
+        table = by_position(files["picks"], owner)
+        st.markdown(position_takeaway(table, owner))
+        percent = {"format": "%.0f%%", "min_value": 0, "max_value": 100}
+        st.dataframe(
+            table.style.map(position_color, subset=["Pos"]).map(
+                gain_color, subset=["Beat expected by", "Others beat it by"]
+            ),
+            hide_index=True,
+            height=fit(len(table)),
+            column_config={
+                "Pos": st.column_config.TextColumn(width=45, help="Position."),
+                "Picks": st.column_config.NumberColumn(width=55),
+                "Paid off": st.column_config.ProgressColumn(
+                    help="Share of the picks that returned more than expected.",
+                    **percent,
+                ),
+                "Others paid off": st.column_config.ProgressColumn(
+                    help="The same for everyone else in the league.",
+                    color=COLORS["rest"],
+                    **percent,
+                ),
+                "Beat expected by": number(
+                    "%+.0f", "Extra points a pick, on average, beyond what's expected."
+                ),
+                "Others beat it by": number(
+                    "%+.0f", "The same for everyone else in the league."
+                ),
+            },
+        )
+        st.caption(
+            f"Under {MIN_PICKS} picks is mostly luck, and one big hit can carry an "
+            "average. Most picks don't pay off, because a few stars do most of the "
+            "scoring."
+        )
+
+    # --- The picks to remember ----------------------------------------------
+    with section("Best and worst picks ever"):
+        whose = st.segmented_control(
+            "Whose picks",
+            [owner, "Whole league"],
+            default=owner,
+            required=True,
+            label_visibility="collapsed",
+        )
+        everyone = whose == "Whole league"
+        chosen = files["picks"]
+        if not everyone:
+            chosen = chosen[chosen["owner"] == owner]
+        st.html(hall(chosen, name_owner=everyone))
+        under_way = teams.loc[~teams["season_over"].astype(bool), "season"].unique()
+        st.caption(
+            "By extra points beyond what the pick was expected to return."
+            + "".join(f" {year} can still change." for year in under_way)
+        )
+
     # --- The owner's drafts -------------------------------------------------
     with section(f"Every draft by {owner}"):
         st.caption("Point at a column's name to see what it means.")
         table = season_table(yours, {"Season": yours["season"]}, lineups=True)
+        table.insert(table.columns.get_loc("Record"), "After the draft", yours["after"])
         st.dataframe(
-            table.style.map(gain_color, subset=list(STAGES)),
+            table.style.map(gain_color, subset=[*STAGES, "After the draft"]),
             hide_index=True,
             height=fit(len(table)),
             column_config=SEASON_COLUMNS,
@@ -537,6 +741,77 @@ with one_season:
             st.caption(
                 "A bar above its white line paid off. No bar: no better than a free pickup."
             )
+    # --- The draft, or what came after --------------------------------------
+    season_games = games[(games["season"] == season) & (games["owner"] == owner)]
+    if not season_games.empty and not mine.empty:
+        with section("The draft, or everything after?"):
+            league_after = after[after["season"] == season]
+            this = league_after[league_after["owner"] == owner].iloc[0]
+            gain = this["after"]
+            st.markdown(
+                f"**{owner} scored {abs(gain):.1f} points a week "
+                f"{'more' if gain > 0 else 'less'} than the drafted team would have "
+                "on its own.** That's everything since the draft: trades, pickups and "
+                "who started."
+            )
+            cols = st.columns(3)
+            for col, (label, measure, style, explain) in zip(
+                cols,
+                [
+                    (
+                        "Draft, left alone",
+                        "drafted",
+                        "{:.1f}",
+                        (
+                            "Points a week if nobody was traded or picked up to keep, and the "
+                            "players ESPN projected highest started each week."
+                        ),
+                    ),
+                    ("Really scored", "points", "{:.1f}", "Points a week, for real."),
+                    (
+                        "After the draft",
+                        "after",
+                        "{:+.1f}",
+                        "Really scored, minus the draft left alone.",
+                    ),
+                ],
+            ):
+                col.metric(
+                    label,
+                    style.format(this[measure]),
+                    delta=f"#{this[f'{measure}_place']:.0f} of {len(league_after)}",
+                    delta_color="off",
+                    delta_arrow="off",
+                    help=explain,
+                    border=True,
+                    height="stretch",
+                )
+            st.plotly_chart(weekly_chart(season_games), width="stretch")
+            st.caption(
+                "Regular season only. A spot no drafted player could fill, such as a "
+                "kicker's in his bye week, goes for that week to the undrafted player "
+                "ESPN projected highest."
+            )
+            with st.expander("See the whole league"):
+                st.dataframe(
+                    league_after.sort_values("after", ascending=False)[
+                        ["owner", "drafted", "points", "after"]
+                    ].style.map(gain_color, subset=["after"]),
+                    hide_index=True,
+                    height=fit(len(league_after)),
+                    column_config={
+                        "owner": "Owner",
+                        "drafted": st.column_config.NumberColumn(
+                            "Draft, left alone", format="%.1f"
+                        ),
+                        "points": st.column_config.NumberColumn(
+                            "Really scored", format="%.1f"
+                        ),
+                        "after": st.column_config.NumberColumn(
+                            "After the draft", format="%+.1f"
+                        ),
+                    },
+                )
     if not mine.empty:
         with section("Every pick in this draft"):
             pick_columns = pd.DataFrame(

@@ -134,9 +134,11 @@ position. A pick that beats what its spot usually returns paid off.
 
 **Look back** has four tabs:
 
-- **Overview:** an owner's grades and results, and where in the draft they gain and
-  lose ground on the league.
-- **One season:** every pick beside what that pick is expected to return.
+- **Overview:** an owner's grades and results, where in the draft and at which
+  positions they gain and lose ground on the league, and their best and worst picks.
+- **One season:** every pick beside what that pick is expected to return, and how the
+  team really scored against the draft left alone, which shows what trades, pickups and
+  lineup choices added or cost.
 - **The league:** how everyone drafted that season, and how the first three rounds go
   with scoring.
 - **Owner habits:** how each owner tends to draft.

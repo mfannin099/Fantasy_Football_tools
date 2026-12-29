@@ -139,6 +139,11 @@
 .prow b.name { font: 600 1.2rem/1.2 "Barlow Condensed", sans-serif; margin-right: 0.4rem; }
 .prow .tags { margin-top: 0.35rem; }
 
+.hall { display: grid; gap: 0.45rem; align-content: start; }
+.hall > b { font: 600 1.25rem "Barlow Condensed", sans-serif; }
+.hall .prow { padding: 0.55rem 0.9rem; }
+.hall .face { width: 54px; height: 54px; }
+
 /* --- The draft ---------------------------------------------------------- */
 .bug { border-radius: 14px; overflow: hidden; background: var(--surface); }
 .bug .cells { display: flex; flex-wrap: wrap; }
