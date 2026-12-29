@@ -66,6 +66,7 @@ open:
 | `data/2_league_standings.csv` | team and year | Wins, losses, ties, points for and against (regular season), regular-season place, playoffs, and final place (1 = champion; blank until the season is over) |
 | `output/6_early_pick_watch_list.csv` | player likely to go in rounds 1-3 next draft | Age, last season's finish and games missed, and every warning sign |
 | `output/7_draft_board.csv` | player with ADP, per season | Cost, ESPN's rank, tier, what similar players returned, bust rate, warning signs and rookies, and how he did once the season is over |
+| `output/7_mock_drafts.csv` | mock draft you saved | Your players in draft order, how that season went, and how it compares to your real draft. Made by the app |
 | `data/2_league_matchups.csv` | team and week | Its score, its opponent and their score, and the result, playoffs included |
 
 The [data dictionary](docs/data-dictionary.md) describes every column of every
@@ -123,7 +124,8 @@ with short steps at the top:
   of each player's name in the search box as the picks are made, choose players under
   **Change a pick**, paste the list of picks, or let the page follow the draft on
   ESPN. Whether ESPN shares picks before a draft ends isn't tested yet, so try it
-  in a mock draft first. At the end it sums up your team.
+  in a mock draft first. At the end it sums up your team, and
+  **Save this mock** adds it to `output/7_mock_drafts.csv`.
 
 To practice, use **Live draft** with any season and slot. **Fill in picks** has the
 other teams draft as they really did in our league that year, up to your turn. Make

@@ -63,6 +63,7 @@ from fftools.live_draft import (
     picks_from_league,
     picks_from_list,
 )
+from fftools.mock_drafts import mock_row, save_mock
 from fftools.replay import Season, fair_wins, mock_rosters, play
 
 FIRST_LEAGUE_SEASON = 2022
@@ -195,7 +196,13 @@ def slot_for(season: int) -> int:
     return int(mine.iloc[0]) if len(mine) else saved().get("slot", 1)
 
 
+def change_slot() -> None:
+    st.session_state["slot_unlocked"] = False
+    save_settings()
+
+
 def change_season() -> None:
+    st.session_state["slot_unlocked"] = False
     st.session_state["slot"] = slot_for(st.session_state["season"])
     save_settings()
 
@@ -290,6 +297,9 @@ def set_picks(season: int, picks: list[str]) -> None:
         picks = picks[:-1]
     steps = [*saved_steps(season), st.session_state[f"picks_{season}"]]
     keep_picks(season, picks, steps[-UNDO_STEPS:])
+    if picks:  # Undo needs the slot if you start over from another one.
+        made = {**saved().get("made_from", {}), str(season): st.session_state["slot"]}
+        save(made_from=made)
     st.session_state["search"] = ""
 
 
@@ -310,7 +320,12 @@ def keep_picks(season: int, picks: list[str], steps: list[list[str]]) -> None:
 
 def undo(season: int) -> None:
     if steps := saved_steps(season):
+        restarted = not st.session_state[f"picks_{season}"]
         keep_picks(season, steps[-1], steps[:-1])
+        made_from = saved().get("made_from", {}).get(str(season))
+        if restarted and made_from:
+            st.session_state["slot"] = made_from
+            save_settings()
 
 
 def start_over(season: int) -> None:
@@ -832,10 +847,11 @@ def fill_buttons(
             )
 
 
-def differences(
-    season: int, drafted: list[str], real: dict[int, str], yours: list[int]
-) -> None:
-    """Which other teams' picks aren't the ones they really made, and why."""
+def changed_picks(
+    drafted: list[str], real: dict[int, str], yours: list[int]
+) -> tuple[list[str], list[str]]:
+    """The other teams' picks that aren't the ones they really made: those marked by
+    hand, and those whose player was gone."""
     marked, replaced = [], []
     for number, label in enumerate(drafted, start=1):
         really = real.get(number)
@@ -850,6 +866,14 @@ def differences(
             )
         else:
             marked.append(f"- **Pick {number}: {label}.** Really {really}.")
+    return marked, replaced
+
+
+def differences(
+    season: int, drafted: list[str], real: dict[int, str], yours: list[int]
+) -> None:
+    """Which other teams' picks aren't the ones they really made, and why."""
+    marked, replaced = changed_picks(drafted, real, yours)
     if not marked and not replaced:
         return
     count = len(marked) + len(replaced)
@@ -1035,19 +1059,22 @@ def real_season(season: int) -> dict:
 
 def season_result(
     season: int, full: list[str], everyone: pd.DataFrame, ours: pd.DataFrame, slot: int
-) -> None:
-    """How your drafted team would have done, against your real draft."""
+) -> dict | None:
+    """How your drafted team would have done, against your real draft.
+
+    Returns the mock's row for the CSV, or None if there's no season to play.
+    """
     needed = [paths.WEEKLY_POINTS_CSV, paths.MATCHUPS_CSV, paths.STANDINGS_CSV]
     if missing := [file.name for file in needed if not file.exists()]:
         st.info(f"Run steps 1 and 2 first. Missing: {', '.join(missing)}")
-        return
+        return None
     if me() not in set(ours["owner"]):
         st.info(
             f"{me()} wasn't in the league in {season}, so there's no season to play out."
             if len(ours)
             else "This works once our league has drafted and played that season."
         )
-        return
+        return None
     stamps = tuple(file.stat().st_mtime for file in needed[:2])
     ids = everyone.dropna(subset=["player_id"]).set_index("label")["player_id"]
     owners = dict(zip(ours["overall_pick"].head(TEAMS), ours["owner"]))
@@ -1151,6 +1178,29 @@ def season_result(
         "team can fill a spot, it borrows the best undrafted player for that week. "
         f"Played through week {mock.starts['week'].max()}."
     )
+    team = [full[pick - 1] for pick in picks if pick <= len(full)]
+    return mock_row(me(), season, slot, team, mock, real)
+
+
+def save_panel(row: dict, marked: int) -> None:
+    """Adds the finished mock to the CSV."""
+    file = paths.MOCK_DRAFTS_CSV.relative_to(paths.ROOT)
+    with section(
+        "Save this mock", f"Adds a row to {file}, so you can compare your mocks."
+    ):
+        box, button = st.columns([3, 1], vertical_alignment="bottom")
+        note = box.text_input(
+            "Note (optional)",
+            key="mock_note",
+            placeholder="What you tried, like: running backs first, waited on QB",
+        )
+        if button.button("Save this mock", type="primary", width="stretch"):
+            count = save_mock(row, note, marked)
+            st.success(
+                f"Saved. The file has {count} mock{'s' * (count > 1)}. Saving this team "
+                "again updates its row.",
+                icon=":material/check:",
+            )
 
 
 def starts_by_player(
@@ -1302,15 +1352,31 @@ if "mode" not in st.session_state:
 with st.sidebar:
     mode = st.radio("Mode", [PLAN, LIVE], key="mode", on_change=save_settings)
     season = st.selectbox("Season", seasons, key="season", on_change=change_season)
+    has_picks = any(
+        st.session_state.get(f"picks_{season}", saved().get(str(season), []))
+    )
+    locked = has_picks and not st.session_state.get("slot_unlocked", False)
     slot = st.pills(
         "Your draft slot",
         range(1, TEAMS + 1),
         key="slot",
         required=True,
-        on_change=save_settings,
+        on_change=change_slot,
+        disabled=locked,
         help="Your place in the draft order: 1 picks first. Starts on the slot you "
         "really had, if that season's draft is over.",
     )
+    if locked:
+        with st.popover(f"Change slot {slot}", icon=":material/lock:"):
+            st.markdown(
+                f"Your {season} draft has picks in it. In another slot, **your team "
+                "becomes whoever was picked there.** For a fresh draft, press **Start "
+                "over** in the live draft instead."
+            )
+            st.button(
+                "Change it anyway",
+                on_click=lambda: st.session_state.update(slot_unlocked=True),
+            )
 live = mode == LIVE
 everyone = board[board["season"] == season]
 # The ones the numbers cover: no kickers or defenses, and nobody without ADP.
@@ -1404,6 +1470,11 @@ if live:
         ours = ours[ours["season"] == season]
         real = picks_from_league(ours, everyone)
         owners = dict(zip(ours["overall_pick"].head(TEAMS), ours["owner"]))
+        # From another slot than your own, you swap places with its owner.
+        for place, owner in owners.items():
+            if owner == me():
+                owners[place] = owners[slot]
+                break
 
 done = filled(mine)
 usual = everyone[everyone["adp"].notna()]
@@ -1415,7 +1486,9 @@ if not coming or left.empty:
             summary(mine)
         with section(f"Your {season} season, played out"):
             full = fill_picks(drafted, real, usual, len(picks) * TEAMS + 1)
-            season_result(int(season), full, everyone, ours, slot)
+            row = season_result(int(season), full, everyone, ours, slot)
+        if row:
+            save_panel(row, len(changed_picks(drafted, real, picks)[0]))
     with section("What happened"):
         differences(season, drafted, real, picks)
         if st.button("Full board", icon=":material/grid_on:"):
